@@ -243,6 +243,94 @@ html.adminty .unifi-btn-danger {
   border-radius: 4px !important;
 }
 
+/* ==================== FORTIOS 7.6 AUTHENTIC THEME ==================== */
+html.fortios body,
+html.fortios .adminty-main {
+  background: #f2f2f2 !important;
+  color: #2b2b2b !important;
+}
+
+html.fortios .adminty-sidebar {
+  background: #333333 !important;
+  border-color: #262626 !important;
+  color: #e5e5e5 !important;
+}
+
+html.fortios .adminty-sidebar button {
+  color: #d4d4d4 !important;
+  border-radius: 3px !important;
+}
+
+html.fortios .adminty-sidebar button:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+html.fortios .adminty-header {
+  background: #3b7d4e !important;
+  border-color: #2f693f !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+html.fortios .adminty-header span,
+html.fortios .adminty-header select,
+html.fortios .adminty-header svg {
+  color: #ffffff !important;
+}
+
+html.fortios .adminty-header select {
+  background: rgba(255, 255, 255, 0.15) !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+}
+
+html.fortios .adminty-header select option {
+  background: #333333;
+  color: #ffffff;
+}
+
+html.fortios .unifi-card {
+  background: #ffffff !important;
+  color: #2b2b2b !important;
+  border: 1px solid #dddddd !important;
+  border-radius: 4px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06) !important;
+}
+
+html.fortios .unifi-input {
+  background: #ffffff !important;
+  color: #2b2b2b !important;
+  border: 1px solid #c4c4c4 !important;
+  border-radius: 3px !important;
+}
+
+html.fortios .unifi-input:focus {
+  border-color: #3b7d4e !important;
+  box-shadow: 0 0 0 2px rgba(59, 125, 78, 0.2) !important;
+}
+
+html.fortios .unifi-btn-primary {
+  background: #3b7d4e !important;
+  border-color: #3b7d4e !important;
+  color: #ffffff !important;
+  border-radius: 3px !important;
+}
+
+html.fortios .unifi-btn-primary:hover {
+  background: #2f693f !important;
+}
+
+html.fortios .unifi-btn-secondary {
+  background: #ffffff !important;
+  color: #333333 !important;
+  border: 1px solid #c4c4c4 !important;
+  border-radius: 3px !important;
+}
+
+html.fortios .unifi-btn-secondary:hover {
+  background: #f5f5f5 !important;
+}
+
 /* Light / Adminty / Jelly global contrast safety for main content */
 html:not(.dark) main .text-slate-300 {
   color: #334155 !important;

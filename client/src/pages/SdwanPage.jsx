@@ -8,6 +8,9 @@ import { api, formatBps, formatBytes } from '../api';
 
 export default function SdwanPage({ device, devices = [], telemetry = [], onNotify }) {
   const [data, setData] = useState({ supported: true, tunnels: [], netwatch: [], routes: [] });
+  const [pbrData, setPbrData] = useState({ groups: [], routerRoutes: [] });
+  const [sdTab, setSdTab] = useState('zones'); // 'zones' | 'rules' | 'sla'
+  const [expandedZones, setExpandedZones] = useState({ INET: true, SDWAN: true });
   const [loading, setLoading] = useState(true);
   const [selectedTunnel, setSelectedTunnel] = useState('');
   const [showWizard, setShowWizard] = useState(false);
@@ -30,15 +33,27 @@ export default function SdwanPage({ device, devices = [], telemetry = [], onNoti
     if (!device) return;
     setLoading(true);
     try {
-      const res = await api(`/devices/${device.id}/sdwan`);
-      setData({
-        supported: res.supported !== false,
-        tunnels: res.tunnels || [],
-        netwatch: res.netwatch || [],
-        routes: res.routes || [],
-      });
-      if ((res.tunnels || []).length > 0 && !selectedTunnel) {
-        setSelectedTunnel(res.tunnels[0].name);
+      const [res, pbrRes] = await Promise.allSettled([
+        api(`/devices/${device.id}/sdwan`),
+        api(`/devices/${device.id}/pbr`),
+      ]);
+      if (res.status === 'fulfilled') {
+        const val = res.value;
+        setData({
+          supported: val.supported !== false,
+          tunnels: val.tunnels || [],
+          netwatch: val.netwatch || [],
+          routes: val.routes || [],
+        });
+        if ((val.tunnels || []).length > 0 && !selectedTunnel) {
+          setSelectedTunnel(val.tunnels[0].name);
+        }
+      }
+      if (pbrRes.status === 'fulfilled') {
+        setPbrData({
+          groups: pbrRes.value?.groups || [],
+          routerRoutes: pbrRes.value?.routerRoutes || [],
+        });
       }
     } catch (e) {
       onNotify?.(e.message, 'error');
@@ -122,6 +137,176 @@ export default function SdwanPage({ device, devices = [], telemetry = [], onNoti
           </button>
         </div>
       </div>
+
+      {/* FortiOS 7.6 Authentic 3-Tab SD-WAN Bar */}
+      <div className="border-b border-slate-200 dark:border-[#242a35] flex items-center gap-6 text-xs font-semibold">
+        {[
+          { id: 'zones', label: 'SD-WAN Zones' },
+          { id: 'rules', label: `SD-WAN Rules (${pbrData.groups.length})` },
+          { id: 'sla', label: `Performance SLAs (${data.netwatch.length})` },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setSdTab(t.id)}
+            className={`pb-2.5 border-b-2 transition ${
+              sdTab === t.id
+                ? 'border-[#3b7d4e] text-[#3b7d4e] dark:border-emerald-400 dark:text-emerald-400'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* TAB 1: SD-WAN ZONES (FortiOS Tree Table + Live Tunnel Cards) */}
+      {sdTab === 'zones' && (
+        <div className="space-y-4">
+          <div className="unifi-card overflow-hidden">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-50/70 dark:bg-[#11151d] text-left text-slate-500 border-b border-slate-200 dark:border-[#242a35]">
+                  <th className="py-2.5 px-4">Zone / Interface</th>
+                  <th className="py-2.5 px-4">Gateway / Endpoint</th>
+                  <th className="py-2.5 px-4">Live RX / TX</th>
+                  <th className="py-2.5 px-4">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/70 dark:divide-[#202632]">
+                <tr className="bg-slate-50/40 dark:bg-[#141821]">
+                  <td className="py-2 px-4 font-semibold text-rose-500">virtual-wan-link</td>
+                  <td className="py-2 px-4 text-slate-400">Default Virtual WAN Zone</td>
+                  <td className="py-2 px-4 font-mono text-slate-400">-</td>
+                  <td className="py-2 px-4 text-slate-400">SYSTEM</td>
+                </tr>
+                <tr
+                  onClick={() => setExpandedZones((z) => ({ ...z, INET: !z.INET }))}
+                  className="bg-slate-50/40 dark:bg-[#141821] cursor-pointer hover:bg-slate-100/70 dark:hover:bg-[#1b202b]"
+                >
+                  <td className="py-2 px-4 font-semibold text-emerald-600 dark:text-emerald-400">
+                    {expandedZones.INET ? '−' : '+'} INET ({pbrData.routerRoutes.filter((r) => r['dst-address'] === '0.0.0.0/0').length} uplinks)
+                  </td>
+                  <td className="py-2 px-4 text-slate-500">Direct Internet Breakout (ISP)</td>
+                  <td className="py-2 px-4 font-mono text-slate-400">-</td>
+                  <td className="py-2 px-4 font-bold text-emerald-600 dark:text-emerald-400">ACTIVE</td>
+                </tr>
+                {expandedZones.INET && pbrData.routerRoutes.filter((r) => r['dst-address'] === '0.0.0.0/0').map((r, idx) => (
+                  <tr key={`inet-${idx}`}>
+                    <td className="py-2 pl-10 pr-4 font-mono">{r['routing-table'] || 'main'} (dist {r.distance ?? 1})</td>
+                    <td className="py-2 px-4 font-mono">{r.gateway || '-'}</td>
+                    <td className="py-2 px-4 font-mono text-slate-400">{r.comment || '-'}</td>
+                    <td className="py-2 px-4">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${(r._flags || '').includes('A') ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}`}>
+                        {(r._flags || '').includes('A') ? 'ACTIVE' : 'BACKUP'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+                <tr
+                  onClick={() => setExpandedZones((z) => ({ ...z, SDWAN: !z.SDWAN }))}
+                  className="bg-slate-50/40 dark:bg-[#141821] cursor-pointer hover:bg-slate-100/70 dark:hover:bg-[#1b202b]"
+                >
+                  <td className="py-2 px-4 font-semibold text-emerald-600 dark:text-emerald-400">
+                    {expandedZones.SDWAN ? '−' : '+'} SDWAN ({data.tunnels.length} WireGuard Overlay)
+                  </td>
+                  <td className="py-2 px-4 text-slate-500">Site-to-Site Overlay (Jogja ↔ Senayan JKT)</td>
+                  <td className="py-2 px-4 font-mono text-slate-400">-</td>
+                  <td className="py-2 px-4 font-bold text-[#006fff]">{data.tunnels.filter((t) => t.running).length} UP</td>
+                </tr>
+                {expandedZones.SDWAN && data.tunnels.map((t) => {
+                  const r = latest?.ifaceRates?.[t.name];
+                  return (
+                    <tr key={`sd-${t.name}`} onClick={() => setSelectedTunnel(t.name)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-[#1b202b]">
+                      <td className="py-2 pl-10 pr-4 font-mono font-semibold text-[#006fff]">{t.name}</td>
+                      <td className="py-2 px-4 font-mono">{t.addresses.join(', ') || `UDP:${t.listenPort}`}</td>
+                      <td className="py-2 px-4 font-mono">↓ {formatBps(r?.rxBps || 0)} · ↑ {formatBps(r?.txBps || 0)}</td>
+                      <td className="py-2 px-4">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${t.disabled ? 'bg-rose-500/15 text-rose-500' : t.running ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600'}`}>
+                          {t.disabled ? 'DISABLED' : t.running ? 'UP' : 'IDLE'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: SD-WAN RULES */}
+      {sdTab === 'rules' && (
+        <div className="unifi-card overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-[#242a35] text-xs text-slate-500">
+            Aturan steering SD-WAN / Policy Routing aktif (kelola & tambah aturan baru di <strong>Network → Policy Routes (PBR/LB)</strong>).
+          </div>
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-slate-50/70 dark:bg-[#11151d] text-left text-slate-500 border-b border-slate-200 dark:border-[#242a35]">
+                <th className="py-2.5 px-4">Rule Name</th>
+                <th className="py-2.5 px-4">Type</th>
+                <th className="py-2.5 px-4">Steering / Gateway</th>
+                <th className="py-2.5 px-4">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/70 dark:divide-[#202632]">
+              {pbrData.groups.map((g) => (
+                <tr key={g.id}>
+                  <td className="py-2.5 px-4 font-semibold">{g.name}</td>
+                  <td className="py-2.5 px-4 uppercase font-mono">{g.kind}</td>
+                  <td className="py-2.5 px-4 font-mono text-[11px]">
+                    {(g.details || []).slice(0, 2).map((d, i) => (
+                      <div key={i}>{d.type === 'route' ? `GW: ${d.gateway} (${d.table})` : `${d.src} → ${d.mark}`}</div>
+                    ))}
+                  </td>
+                  <td className="py-2.5 px-4">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${g.enabled ? 'bg-emerald-500/15 text-emerald-600' : 'bg-slate-500/15 text-slate-500'}`}>
+                      {g.enabled ? 'ACTIVE' : 'DISABLED'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+              {pbrData.groups.length === 0 && (
+                <tr><td colSpan={4} className="py-8 text-center text-slate-500">Belum ada SD-WAN Rule. Buat aturan di menu Policy Routes (PBR/LB).</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* TAB 3: PERFORMANCE SLAs (NETWATCH) */}
+      {sdTab === 'sla' && (
+        <div className="unifi-card overflow-hidden">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="bg-slate-50/70 dark:bg-[#11151d] text-left text-slate-500 border-b border-slate-200 dark:border-[#242a35]">
+                <th className="py-2.5 px-4">SLA Target Host</th>
+                <th className="py-2.5 px-4">Status</th>
+                <th className="py-2.5 px-4">Interval / Timeout</th>
+                <th className="py-2.5 px-4">Comment</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/70 dark:divide-[#202632]">
+              {data.netwatch.map((n, idx) => (
+                <tr key={idx}>
+                  <td className="py-2.5 px-4 font-mono font-bold">{n.host}</td>
+                  <td className="py-2.5 px-4">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${n.status === 'up' ? 'bg-emerald-500/15 text-emerald-600' : 'bg-rose-500/15 text-rose-500'}`}>
+                      {n.status || 'UNKNOWN'}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-4 font-mono">{n.interval || '10s'} / {n.timeout || '1s'}</td>
+                  <td className="py-2.5 px-4 text-slate-500">{n.comment || '-'}</td>
+                </tr>
+              ))}
+              {data.netwatch.length === 0 && (
+                <tr><td colSpan={4} className="py-8 text-center text-slate-500">Belum ada Performance SLA (Netwatch). Tambahkan di Wizard SD-WAN atau Policy Routes.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Live SD-WAN Tunnel Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

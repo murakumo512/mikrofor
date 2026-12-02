@@ -159,6 +159,7 @@ export default function App() {
     root.classList.toggle('dark', theme === 'dark');
     root.classList.toggle('adminty', theme === 'adminty');
     root.classList.toggle('jelly', theme === 'jelly');
+    root.classList.toggle('fortios', theme === 'fortios');
     try { localStorage.setItem('mikrofi_theme', theme); } catch {}
   }, [theme]);
 
@@ -194,7 +195,7 @@ export default function App() {
   };
 
   const cycleTheme = () => {
-    setTheme((t) => (t === 'dark' ? 'light' : t === 'light' ? 'adminty' : t === 'adminty' ? 'jelly' : 'dark'));
+    setTheme((t) => (t === 'fortios' ? 'jelly' : t === 'jelly' ? 'dark' : t === 'dark' ? 'light' : t === 'light' ? 'adminty' : 'fortios'));
   };
 
   const notify = (message, type = 'info') => {
@@ -364,11 +365,13 @@ export default function App() {
               <Sun className="w-4 h-4 mx-auto lg:mx-0 text-amber-400" />
             ) : theme === 'adminty' ? (
               <Palette className="w-4 h-4 mx-auto lg:mx-0 text-[#01a9ac]" />
+            ) : theme === 'fortios' ? (
+              <Shield className="w-4 h-4 mx-auto lg:mx-0 text-[#4ade80]" />
             ) : (
               <Sparkles className="w-4 h-4 mx-auto lg:mx-0 text-[#FF6B6B]" />
             )}
             <span className="hidden lg:inline">
-              {theme === 'dark' ? 'Dark Mode' : theme === 'light' ? 'Light Mode' : theme === 'adminty' ? 'Adminty' : 'Jelly Tactile'}
+              {theme === 'dark' ? 'Dark Mode' : theme === 'light' ? 'Light Mode' : theme === 'adminty' ? 'Adminty' : theme === 'fortios' ? 'FortiOS 7.6' : 'Jelly Pastel'}
             </span>
           </button>
           <button
