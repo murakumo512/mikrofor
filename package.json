@@ -1,0 +1,19 @@
+{
+  "name": "mikrofi-enterprise-controller",
+  "version": "1.0.0",
+  "description": "UniFi-style Enterprise Controller for MikroTik RouterOS (v6 & v7)",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "build": "cd client && npm install && npm run build"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.1",
+    "jsonwebtoken": "^9.0.2",
+    "qrcode": "^1.5.4",
+    "ssh2": "^1.16.0",
+    "ws": "^8.18.0"
+  }
+}

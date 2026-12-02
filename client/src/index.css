@@ -1,0 +1,267 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --coral: #FF6B6B;
+  --sunshine: #FFE66D;
+  --sky: #87CEEB;
+  --teal: #4ECDC4;
+  --bubblegum: #FF9ECD;
+  --ink: #1F2937;
+  --muted: #4B5563;
+  --spring: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 dark:bg-[#0e1116] dark:text-slate-100;
+  }
+}
+
+/* UniFi-style subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.6);
+}
+
+.unifi-card {
+  @apply bg-white dark:bg-[#161a22] border border-slate-200/80 dark:border-[#242a35] rounded-xl shadow-sm;
+}
+
+.unifi-input {
+  @apply w-full px-3 py-2 text-sm rounded-lg bg-slate-50 dark:bg-[#0f1218] border border-slate-200 dark:border-[#2a3140] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#006fff]/40 focus:border-[#006fff] transition;
+}
+
+.unifi-btn-primary {
+  @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-[#006fff] hover:bg-[#005ad1] text-white transition disabled:opacity-50 disabled:cursor-not-allowed shadow-sm;
+}
+
+.unifi-btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#222733] dark:hover:bg-[#2c3342] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-[#303848] transition disabled:opacity-50;
+}
+
+.unifi-btn-danger {
+  @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/20 transition;
+}
+
+/* ==================== JELLY SOFT PASTEL THEME (NO MOTION) ==================== */
+html.jelly body {
+  background: linear-gradient(180deg, #E8F4F8 0%, #FFF5F5 100%) !important;
+  color: var(--ink) !important;
+}
+
+html.jelly .unifi-card {
+  background: #FFFFFF !important;
+  color: var(--ink) !important;
+  border: 1px solid rgba(135, 206, 235, 0.45) !important;
+  border-radius: 1.25rem !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06) !important;
+}
+
+html.jelly .unifi-input {
+  background: #F8FAFC !important;
+  color: var(--ink) !important;
+  border: 1.5px solid #CBD5E1 !important;
+  border-radius: 0.75rem !important;
+}
+
+html.jelly .unifi-input:focus {
+  border-color: var(--teal) !important;
+  box-shadow: 0 0 0 3px rgba(78, 205, 196, 0.22) !important;
+}
+
+html.jelly .unifi-btn-primary {
+  border: 0 !important;
+  border-radius: 9999px !important;
+  background: #FF6B6B !important;
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  box-shadow: 0 4px 10px rgba(255, 107, 107, 0.25) !important;
+}
+
+html.jelly .unifi-btn-primary:hover {
+  background: #f25757 !important;
+}
+
+html.jelly .unifi-btn-secondary {
+  border: 1.5px solid #BAE6FD !important;
+  border-radius: 9999px !important;
+  background: #FFFFFF !important;
+  color: var(--ink) !important;
+  font-weight: 500 !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05) !important;
+}
+
+html.jelly .unifi-btn-secondary:hover {
+  background: #F0F9FF !important;
+}
+
+html.jelly .unifi-btn-danger {
+  border: 1px solid #FECDD3 !important;
+  border-radius: 9999px !important;
+  background: #FFF1F2 !important;
+  color: #BE123C !important;
+  font-weight: 600 !important;
+}
+
+html.jelly button:focus-visible,
+html.jelly select:focus-visible,
+html.jelly input:focus-visible {
+  outline: 2px solid var(--ink) !important;
+  outline-offset: 2px;
+}
+
+html.jelly .jelly-sidebar {
+  background: linear-gradient(180deg, #FFFFFF 0%, #E8F4F8 100%) !important;
+  border-color: rgba(135, 206, 235, 0.5) !important;
+  color: var(--ink) !important;
+}
+
+html.jelly .jelly-sidebar .text-white:not(.keep-white),
+html.jelly .jelly-sidebar .text-slate-300,
+html.jelly .jelly-sidebar .text-slate-400 {
+  color: var(--ink) !important;
+}
+
+html.jelly .jelly-sidebar button {
+  color: var(--muted) !important;
+  border-radius: 9999px !important;
+}
+
+html.jelly .jelly-sidebar button:hover {
+  background: rgba(135, 206, 235, 0.25) !important;
+  color: var(--ink) !important;
+}
+
+html.jelly .jelly-header {
+  background: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(135, 206, 235, 0.5) !important;
+  color: var(--ink) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.jelly .unifi-btn-primary:hover,
+  html.jelly .unifi-btn-secondary:hover,
+  html.jelly .unifi-btn-danger:hover {
+    animation: none !important;
+  }
+}
+
+/* ==================== ADMINTY ENTERPRISE ADMIN THEME ==================== */
+html.adminty body {
+  background: #f6f7fb !important;
+  color: #353c4e !important;
+}
+
+html.adminty .adminty-main {
+  background: #f6f7fb !important;
+  color: #353c4e !important;
+}
+
+html.adminty .adminty-sidebar {
+  background: #404E67 !important;
+  border-color: #364359 !important;
+  color: #dcdcdc !important;
+}
+
+html.adminty .adminty-sidebar button {
+  color: #dcdcdc !important;
+  border-radius: 4px !important;
+}
+
+html.adminty .adminty-sidebar button:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+html.adminty .adminty-header {
+  background: #ffffff !important;
+  border-color: #e6e9f0 !important;
+  box-shadow: 0 0 11px rgba(0, 0, 0, 0.08);
+  color: #353c4e !important;
+}
+
+html.adminty .unifi-card {
+  background: #ffffff !important;
+  color: #353c4e !important;
+  border: 1px solid #edf0f5 !important;
+  border-radius: 5px !important;
+  box-shadow: 0 1px 20px 0 rgba(69, 90, 100, 0.08) !important;
+}
+
+html.adminty .unifi-input {
+  background: #ffffff !important;
+  color: #353c4e !important;
+  border: 1px solid #cccccc !important;
+  border-radius: 4px !important;
+}
+
+html.adminty .unifi-input:focus {
+  border-color: #01a9ac !important;
+  box-shadow: 0 0 0 3px rgba(1, 169, 172, 0.18) !important;
+}
+
+html.adminty .unifi-btn-primary {
+  background: #01a9ac !important;
+  border-color: #01a9ac !important;
+  color: #ffffff !important;
+  border-radius: 4px !important;
+}
+
+html.adminty .unifi-btn-primary:hover {
+  background: #018e91 !important;
+}
+
+html.adminty .unifi-btn-secondary {
+  background: #ffffff !important;
+  color: #353c4e !important;
+  border: 1px solid #d9e2ec !important;
+  border-radius: 4px !important;
+}
+
+html.adminty .unifi-btn-secondary:hover {
+  background: #f2f6fa !important;
+}
+
+html.adminty .unifi-btn-danger {
+  background: rgba(254, 93, 112, 0.12) !important;
+  color: #fe5d70 !important;
+  border: 1px solid rgba(254, 93, 112, 0.3) !important;
+  border-radius: 4px !important;
+}
+
+/* Light / Adminty / Jelly global contrast safety for main content */
+html:not(.dark) main .text-slate-300 {
+  color: #334155 !important;
+}
+
+html:not(.dark) main .text-slate-400 {
+  color: #475569 !important;
+}
+
+html:not(.dark) main .text-amber-300 {
+  color: #b45309 !important;
+}
+
+html:not(.dark) main .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html:not(.dark) main .text-cyan-400 {
+  color: #0e7490 !important;
+}
+
+html:not(.dark) main .text-\[\#4da1ff\] {
+  color: #0056cc !important;
+}
