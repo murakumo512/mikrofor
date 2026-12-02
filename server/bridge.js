@@ -164,14 +164,48 @@ async function deleteBridgeVlan(device, { bridge, vlanIds }) {
   return { ok: true };
 }
 
+async function editBridge(device, { originalName, name, pvid = 1, protocolMode = 'rstp', vlanFiltering = false, comment = '' }) {
+  if (!originalName) throw new Error('originalName wajib diisi');
+  const cmd = `/interface bridge set [find name=${mt.rosStr(originalName)}] name=${mt.rosStr(name || originalName)} pvid=${Number(pvid) || 1} protocol-mode=${mt.rosStr(protocolMode || 'rstp')} vlan-filtering=${vlanFiltering ? 'yes' : 'no'} comment=${mt.rosStr(comment)}`;
+  const out = await mt.exec(device, cmd);
+  if (out.stdout && /failure|error|invalid|expected/i.test(out.stdout)) throw new Error(out.stdout);
+  return { ok: true, cmd };
+}
+
+async function editVlanSvi(device, { originalName, name, vlanId, interface: iface, mtu = '', comment = '' }) {
+  if (!originalName) throw new Error('originalName wajib diisi');
+  const parts = [
+    name ? `name=${mt.rosStr(name)}` : '',
+    vlanId ? `vlan-id=${Number(vlanId)}` : '',
+    iface ? `interface=${mt.rosStr(iface)}` : '',
+    mtu ? `mtu=${Number(mtu)}` : '',
+    `comment=${mt.rosStr(comment)}`,
+  ].filter(Boolean);
+  const cmd = `/interface vlan set [find name=${mt.rosStr(originalName)}] ${parts.join(' ')}`;
+  const out = await mt.exec(device, cmd);
+  if (out.stdout && /failure|error|invalid|expected/i.test(out.stdout)) throw new Error(out.stdout);
+  return { ok: true, cmd };
+}
+
+async function editBridgeVlan(device, { bridge, originalVlanIds, vlanIds, tagged = '', untagged = '', comment = '' }) {
+  if (!bridge || !originalVlanIds) throw new Error('bridge dan originalVlanIds wajib diisi');
+  const cmd = `/interface bridge vlan set [find bridge=${mt.rosStr(bridge)} vlan-ids=${mt.rosStr(String(originalVlanIds))}] vlan-ids=${mt.rosStr(String(vlanIds || originalVlanIds))} tagged=${mt.rosStr(tagged)} untagged=${mt.rosStr(untagged)} comment=${mt.rosStr(comment)}`;
+  const out = await mt.exec(device, cmd);
+  if (out.stdout && /failure|error|invalid|expected/i.test(out.stdout)) throw new Error(out.stdout);
+  return { ok: true, cmd };
+}
+
 module.exports = {
   getBridgeState,
   createBridge,
+  editBridge,
   toggleBridgeVlanFiltering,
   deleteBridge,
   createVlanSvi,
+  editVlanSvi,
   deleteVlanSvi,
   configureSwitchport,
   deleteBridgePort,
+  editBridgeVlan,
   deleteBridgeVlan,
 };

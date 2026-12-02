@@ -45,6 +45,26 @@ async function toggleVip(device, { comment, dstPort, toAddresses, disabled }) {
   return { ok: true };
 }
 
+async function editVip(device, { originalComment, originalDstPort, originalToAddresses, inInterface = '', dstAddress = '', protocol = 'tcp', extPort, mappedIp, mappedPort = '', comment = '', disabled = false }) {
+  const findExpr = originalComment
+    ? `[find chain=dstnat comment=${mt.rosStr(originalComment)}]`
+    : `[find chain=dstnat dst-port=${mt.rosStr(originalDstPort)} to-addresses=${mt.rosStr(originalToAddresses)}]`;
+  const parts = [
+    `protocol=${mt.rosStr(protocol || 'tcp')}`,
+    inInterface && inInterface !== 'any' ? `in-interface=${mt.rosStr(inInterface)}` : 'in-interface=""',
+    dstAddress ? `dst-address=${mt.rosStr(dstAddress)}` : '',
+    extPort ? `dst-port=${mt.rosStr(extPort)}` : '',
+    mappedIp ? `to-addresses=${mt.rosStr(mappedIp)}` : '',
+    mappedPort ? `to-ports=${mt.rosStr(mappedPort)}` : '',
+    `comment=${mt.rosStr(comment)}`,
+    `disabled=${disabled ? 'yes' : 'no'}`,
+  ].filter(Boolean);
+  const cmd = `/ip firewall nat set ${findExpr} ${parts.join(' ')}`;
+  const out = await mt.exec(device, cmd);
+  if (out.stdout && /failure|error|invalid|expected/i.test(out.stdout)) throw new Error(out.stdout);
+  return { ok: true, cmd };
+}
+
 async function deleteVip(device, { comment, dstPort, toAddresses }) {
   const findExpr = comment
     ? `[find chain=dstnat comment=${mt.rosStr(comment)}]`
@@ -119,6 +139,7 @@ async function deleteShaper(device, name) {
 module.exports = {
   getVips,
   addVip,
+  editVip,
   toggleVip,
   deleteVip,
   getShapers,

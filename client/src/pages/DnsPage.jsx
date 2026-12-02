@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, Save, Trash2, Plus, Eraser, ShieldCheck, Power } from 'lucide-react';
+import { RefreshCw, Save, Trash2, Plus, Eraser, ShieldCheck, Power, Pencil, X } from 'lucide-react';
 import { api } from '../api';
 
 export default function DnsPage({ device, onNotify }) {
   const [data, setData] = useState({ settings: {}, staticRecords: [], cacheCount: 0, guards: [] });
   const [subnets, setSubnets] = useState([]);
   const [srcMode, setSrcMode] = useState('dropdown');
+  const [editRec, setEditRec] = useState(null);
   const [loading, setLoading] = useState(true);
   const [settingsForm, setSettingsForm] = useState({
     servers: '',
@@ -151,6 +152,19 @@ export default function DnsPage({ device, onNotify }) {
     try {
       await api(`/devices/${device.id}/dns/static/toggle`, { method: 'PUT', body: { name: r.name, disabled: !r.disabled } });
       onNotify?.(`Static DNS ${r.name} ${r.disabled ? 'enabled' : 'disabled'}`, 'success');
+      load();
+    } catch (err) {
+      onNotify?.(err.message, 'error');
+    }
+  };
+
+  const saveEditRec = async (e) => {
+    e.preventDefault();
+    if (!editRec) return;
+    try {
+      await api(`/devices/${device.id}/dns/static`, { method: 'PUT', body: editRec });
+      onNotify?.(`DNS record ${editRec.name} diperbarui`, 'success');
+      setEditRec(null);
       load();
     } catch (err) {
       onNotify?.(err.message, 'error');
@@ -415,6 +429,21 @@ export default function DnsPage({ device, onNotify }) {
                   <td className="py-2.5 px-4 font-mono text-slate-400">{r.ttl || '1d'}</td>
                   <td className="py-2.5 px-4 text-right">
                     <div className="inline-flex gap-1.5">
+                      <button
+                        onClick={() => setEditRec({
+                          originalName: r.name,
+                          name: r.name || '',
+                          address: r.address || '',
+                          cname: r.cname || '',
+                          ttl: r.ttl || '1d',
+                          comment: r.comment || '',
+                          disabled: !!r.disabled,
+                        })}
+                        className="unifi-btn-secondary py-1 px-2"
+                        title="Edit DNS Record"
+                      >
+                        <Pencil className="w-3.5 h-3.5 text-[#006fff]" />
+                      </button>
                       <button onClick={() => toggleStaticOne(r)} className="unifi-btn-secondary py-1 px-2" title="Enable/Disable">
                         <Power className={`w-3.5 h-3.5 ${r.disabled ? 'text-emerald-400' : 'text-amber-400'}`} />
                       </button>
@@ -432,6 +461,39 @@ export default function DnsPage({ device, onNotify }) {
           </table>
         </div>
       </div>
+
+      {editRec && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={saveEditRec} className="unifi-card w-full max-w-md p-6 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm">Edit Static DNS Record</h3>
+              <button type="button" onClick={() => setEditRec(null)} className="text-slate-400 hover:text-slate-200"><X className="w-4 h-4" /></button>
+            </div>
+            <div>
+              <label className="text-slate-500 block mb-1">Domain Name</label>
+              <input className="unifi-input font-mono" required value={editRec.name} onChange={(e) => setEditRec({ ...editRec, name: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-slate-500 block mb-1">IP Address (A)</label>
+                <input className="unifi-input font-mono" value={editRec.address} onChange={(e) => setEditRec({ ...editRec, address: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-slate-500 block mb-1">TTL</label>
+                <input className="unifi-input font-mono" value={editRec.ttl} onChange={(e) => setEditRec({ ...editRec, ttl: e.target.value })} />
+              </div>
+            </div>
+            <div>
+              <label className="text-slate-500 block mb-1">Comment</label>
+              <input className="unifi-input" value={editRec.comment} onChange={(e) => setEditRec({ ...editRec, comment: e.target.value })} />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditRec(null)} className="unifi-btn-secondary">Cancel</button>
+              <button type="submit" className="unifi-btn-primary"><Save className="w-3.5 h-3.5" /> Save</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Network, RefreshCw, Plus, Trash2, ShieldCheck, GitBranch, Terminal } from 'lucide-react';
+import { Network, RefreshCw, Plus, Trash2, ShieldCheck, GitBranch, Terminal, Pencil, Save, X } from 'lucide-react';
 import { api } from '../api';
 
 export default function BridgeVlanPage({ device, onNotify }) {
   const [data, setData] = useState({ bridges: [], bridgePorts: [], bridgeVlans: [], vlans: [], interfaces: [], addresses: [] });
   const [loading, setLoading] = useState(true);
+  const [editModal, setEditModal] = useState(null);
 
   const [brForm, setBrForm] = useState({ name: 'bridge-lan', vlanFiltering: false, pvid: 1, comment: '' });
   const [sviForm, setSviForm] = useState({ name: '', vlanId: '10', bridge: '', ipAddress: '', comment: '' });
@@ -117,6 +118,25 @@ export default function BridgeVlanPage({ device, onNotify }) {
     try {
       await api(`/devices/${device.id}/bridge/vlan`, { method: 'DELETE', body: { bridge: bv.bridge, vlanIds: bv['vlan-ids'] } });
       onNotify?.(`Bridge VLAN ${bv['vlan-ids']} dihapus`, 'success');
+      load();
+    } catch (err) { onNotify?.(err.message, 'error'); }
+  };
+
+  const saveEdit = async (e) => {
+    e.preventDefault();
+    if (!editModal) return;
+    try {
+      if (editModal.kind === 'bridge') {
+        await api(`/devices/${device.id}/bridge`, { method: 'PUT', body: editModal });
+        onNotify?.(`Bridge "${editModal.name}" diperbarui`, 'success');
+      } else if (editModal.kind === 'vlan-svi') {
+        await api(`/devices/${device.id}/bridge/vlan-svi`, { method: 'PUT', body: editModal });
+        onNotify?.(`VLAN "${editModal.name}" diperbarui`, 'success');
+      } else if (editModal.kind === 'bridge-vlan') {
+        await api(`/devices/${device.id}/bridge/vlan`, { method: 'PUT', body: editModal });
+        onNotify?.(`Bridge VLAN ${editModal.vlanIds} diperbarui`, 'success');
+      }
+      setEditModal(null);
       load();
     } catch (err) { onNotify?.(err.message, 'error'); }
   };
@@ -264,10 +284,15 @@ export default function BridgeVlanPage({ device, onNotify }) {
               <input className="unifi-input font-mono" placeholder="vlan10-staff" value={sviForm.name} onChange={(e) => setSviForm({ ...sviForm, name: e.target.value })} />
             </div>
             <div>
-              <label className="text-xs text-slate-600 dark:text-slate-400 block mb-1">Bridge <span className="text-rose-500">*</span></label>
+              <label className="text-xs text-slate-600 dark:text-slate-400 block mb-1">Parent (Bridge / Port Fisik) <span className="text-rose-500">*</span></label>
               <select className="unifi-input text-xs font-mono" required value={sviForm.bridge} onChange={(e) => setSviForm({ ...sviForm, bridge: e.target.value })}>
-                <option value="">-- Bridge --</option>
-                {data.bridges.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}
+                <option value="">-- Pilih Bridge / Port --</option>
+                <optgroup label="Bridges (L2 Switch + SVI)">
+                  {data.bridges.map((b) => <option key={`b-${b.name}`} value={b.name}>{b.name} (bridge)</option>)}
+                </optgroup>
+                <optgroup label="Port Fisik Langsung (Router-on-a-Stick / Tanpa Bridge)">
+                  {physPorts.map((p) => <option key={`p-${p.name}`} value={p.name}>{p.name} ({p.type})</option>)}
+                </optgroup>
               </select>
             </div>
             <div>
@@ -302,6 +327,21 @@ export default function BridgeVlanPage({ device, onNotify }) {
                 >
                   <ShieldCheck className="w-3.5 h-3.5" /> VLAN Filter: {b['vlan-filtering'] || 'no'}
                 </button>
+                <button
+                  onClick={() => setEditModal({
+                    kind: 'bridge',
+                    originalName: b.name,
+                    name: b.name,
+                    pvid: Number(b.pvid || 1),
+                    protocolMode: b['protocol-mode'] || 'rstp',
+                    vlanFiltering: b['vlan-filtering'] === 'yes',
+                    comment: b.comment || '',
+                  })}
+                  className="unifi-btn-secondary py-1 px-2"
+                  title="Edit Bridge"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-[#006fff]" />
+                </button>
                 <button onClick={() => deleteBridge(b.name)} className="unifi-btn-danger py-1 px-2"><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
             </div>
@@ -331,7 +371,27 @@ export default function BridgeVlanPage({ device, onNotify }) {
                         <td className="py-2 px-3 font-mono text-violet-500">{p.bridge}</td>
                         <td className="py-2 px-3 font-mono text-[11px]">{modeLabel}</td>
                         <td className="py-2 px-3 text-right">
-                          <button onClick={() => deleteBridgePort(p.interface)} className="unifi-btn-danger py-0.5 px-1.5"><Trash2 className="w-3 h-3" /></button>
+                          <div className="inline-flex gap-1">
+                            <button
+                              onClick={() => {
+                                setSwForm({
+                                  bridge: p.bridge,
+                                  port: p.interface,
+                                  mode: ft.includes('untagged') ? 'access' : ft.includes('vlan-tagged') ? 'trunk' : 'hybrid',
+                                  accessVlan: String(p.pvid || 1),
+                                  nativeVlan: ft.includes('vlan-tagged') ? '' : String(p.pvid || 1),
+                                  allowedVlans: swForm.allowedVlans,
+                                  comment: p.comment || '',
+                                });
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="unifi-btn-secondary py-0.5 px-1.5"
+                              title="Edit Switchport di Form Atas"
+                            >
+                              <Pencil className="w-3 h-3 text-[#006fff]" />
+                            </button>
+                            <button onClick={() => deleteBridgePort(p.interface)} className="unifi-btn-danger py-0.5 px-1.5"><Trash2 className="w-3 h-3" /></button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -360,7 +420,24 @@ export default function BridgeVlanPage({ device, onNotify }) {
                       <td className="py-2 px-3 font-mono">{v.tagged || v['current-tagged'] || '-'}</td>
                       <td className="py-2 px-3 font-mono text-emerald-600 dark:text-emerald-400">{v.untagged || v['current-untagged'] || '-'}</td>
                       <td className="py-2 px-3 text-right">
-                        <button onClick={() => deleteBridgeVlan(v)} className="unifi-btn-danger py-0.5 px-1.5"><Trash2 className="w-3 h-3" /></button>
+                        <div className="inline-flex gap-1">
+                          <button
+                            onClick={() => setEditModal({
+                              kind: 'bridge-vlan',
+                              bridge: v.bridge,
+                              originalVlanIds: v['vlan-ids'],
+                              vlanIds: v['vlan-ids'],
+                              tagged: v.tagged || '',
+                              untagged: v.untagged || '',
+                              comment: v.comment || '',
+                            })}
+                            className="unifi-btn-secondary py-0.5 px-1.5"
+                            title="Edit Bridge VLAN"
+                          >
+                            <Pencil className="w-3 h-3 text-[#006fff]" />
+                          </button>
+                          <button onClick={() => deleteBridgeVlan(v)} className="unifi-btn-danger py-0.5 px-1.5"><Trash2 className="w-3 h-3" /></button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -372,7 +449,143 @@ export default function BridgeVlanPage({ device, onNotify }) {
             </div>
           </div>
         </div>
+
+        {/* VLAN Interfaces (SVI / Subinterface) Table */}
+        <div className="pt-2">
+          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">VLAN Interfaces / SVI ({data.vlans.length})</div>
+          <div className="overflow-x-auto border border-slate-200 dark:border-[#242a35] rounded-xl">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-50/70 dark:bg-[#11151d] text-left text-slate-500">
+                  <th className="py-2 px-3">Name</th>
+                  <th className="py-2 px-3">VLAN ID</th>
+                  <th className="py-2 px-3">Parent Interface</th>
+                  <th className="py-2 px-3">MTU</th>
+                  <th className="py-2 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/70 dark:divide-[#202632]">
+                {data.vlans.map((v, idx) => (
+                  <tr key={idx}>
+                    <td className="py-2 px-3 font-mono font-semibold">{v.name}</td>
+                    <td className="py-2 px-3 font-mono font-bold text-amber-600 dark:text-amber-400">{v['vlan-id']}</td>
+                    <td className="py-2 px-3 font-mono">{v.interface}</td>
+                    <td className="py-2 px-3 font-mono text-slate-500">{v.mtu || 1500}</td>
+                    <td className="py-2 px-3 text-right">
+                      <div className="inline-flex gap-1">
+                        <button
+                          onClick={() => setEditModal({
+                            kind: 'vlan-svi',
+                            originalName: v.name,
+                            name: v.name,
+                            vlanId: Number(v['vlan-id'] || 1),
+                            interface: v.interface,
+                            mtu: v.mtu || 1500,
+                            comment: v.comment || '',
+                          })}
+                          className="unifi-btn-secondary py-0.5 px-1.5"
+                          title="Edit VLAN Interface"
+                        >
+                          <Pencil className="w-3 h-3 text-[#006fff]" />
+                        </button>
+                        <button onClick={() => deleteVlanSvi(v.name)} className="unifi-btn-danger py-0.5 px-1.5"><Trash2 className="w-3 h-3" /></button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {data.vlans.length === 0 && (
+                  <tr><td colSpan={5} className="py-4 text-center text-slate-500">Belum ada VLAN interface.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
+
+      {/* Edit Modal for Bridge / Bridge VLAN / VLAN SVI */}
+      {editModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={saveEdit} className="unifi-card w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm">
+                Edit {editModal.kind === 'bridge' ? 'Bridge' : editModal.kind === 'vlan-svi' ? 'VLAN Interface' : 'Bridge VLAN Table'}
+              </h3>
+              <button type="button" onClick={() => setEditModal(null)} className="text-slate-400 hover:text-slate-200"><X className="w-4 h-4" /></button>
+            </div>
+            {editModal.kind === 'bridge' && (
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="text-slate-500 block mb-1">Bridge Name</label>
+                  <input className="unifi-input font-mono" required value={editModal.name} onChange={(e) => setEditModal({ ...editModal, name: e.target.value })} />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-slate-500 block mb-1">PVID</label>
+                    <input className="unifi-input font-mono" type="number" value={editModal.pvid} onChange={(e) => setEditModal({ ...editModal, pvid: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="text-slate-500 block mb-1">Protocol</label>
+                    <select className="unifi-input" value={editModal.protocolMode} onChange={(e) => setEditModal({ ...editModal, protocolMode: e.target.value })}>
+                      <option value="rstp">rstp</option>
+                      <option value="stp">stp</option>
+                      <option value="mstp">mstp</option>
+                      <option value="none">none</option>
+                    </select>
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={editModal.vlanFiltering} onChange={(e) => setEditModal({ ...editModal, vlanFiltering: e.target.checked })} className="rounded" />
+                  <span>Enable VLAN Filtering</span>
+                </label>
+              </div>
+            )}
+            {editModal.kind === 'vlan-svi' && (
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="text-slate-500 block mb-1">VLAN Name</label>
+                  <input className="unifi-input font-mono" required value={editModal.name} onChange={(e) => setEditModal({ ...editModal, name: e.target.value })} />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-slate-500 block mb-1">VLAN ID</label>
+                    <input className="unifi-input font-mono" type="number" required value={editModal.vlanId} onChange={(e) => setEditModal({ ...editModal, vlanId: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="text-slate-500 block mb-1">MTU</label>
+                    <input className="unifi-input font-mono" type="number" value={editModal.mtu} onChange={(e) => setEditModal({ ...editModal, mtu: e.target.value })} />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-slate-500 block mb-1">Parent Interface</label>
+                  <select className="unifi-input font-mono" value={editModal.interface} onChange={(e) => setEditModal({ ...editModal, interface: e.target.value })}>
+                    {data.interfaces.map((i) => <option key={i.name} value={i.name}>{i.name} ({i.type})</option>)}
+                  </select>
+                </div>
+              </div>
+            )}
+            {editModal.kind === 'bridge-vlan' && (
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="text-slate-500 block mb-1">VLAN IDs</label>
+                  <input className="unifi-input font-mono" required value={editModal.vlanIds} onChange={(e) => setEditModal({ ...editModal, vlanIds: e.target.value })} />
+                </div>
+                <div>
+                  <label className="text-slate-500 block mb-1">Tagged Ports (pisahkan koma)</label>
+                  <input className="unifi-input font-mono" value={editModal.tagged} onChange={(e) => setEditModal({ ...editModal, tagged: e.target.value })} />
+                </div>
+                <div>
+                  <label className="text-slate-500 block mb-1">Untagged Ports (pisahkan koma)</label>
+                  <input className="unifi-input font-mono" value={editModal.untagged} onChange={(e) => setEditModal({ ...editModal, untagged: e.target.value })} />
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditModal(null)} className="unifi-btn-secondary">Cancel</button>
+              <button type="submit" className="unifi-btn-primary"><Save className="w-3.5 h-3.5" /> Save</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

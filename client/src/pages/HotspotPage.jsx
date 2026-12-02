@@ -11,6 +11,7 @@ export default function HotspotPage({ device, onNotify }) {
   const [tab, setTab] = useState('sessions'); // 'sessions' | 'users' | 'profiles' | 'servers'
   const [userMode, setUserMode] = useState('batch'); // 'batch' | 'single'
   const [printedVouchers, setPrintedVouchers] = useState(null);
+  const [editUserModal, setEditUserModal] = useState(null);
 
   const [userForm, setUserForm] = useState({
     username: '',
@@ -114,6 +115,19 @@ export default function HotspotPage({ device, onNotify }) {
         body: { name: u.name, disabled: !u.disabled },
       });
       onNotify?.(`User ${u.name} ${u.disabled ? 'diaktifkan' : 'dinonaktifkan'}`, 'success');
+      load();
+    } catch (err) {
+      onNotify?.(err.message, 'error');
+    }
+  };
+
+  const saveEditUser = async (e) => {
+    e.preventDefault();
+    if (!editUserModal) return;
+    try {
+      await api(`/devices/${device.id}/hotspot/users`, { method: 'PUT', body: editUserModal });
+      onNotify?.(`User "${editUserModal.name}" diperbarui`, 'success');
+      setEditUserModal(null);
       load();
     } catch (err) {
       onNotify?.(err.message, 'error');
@@ -396,6 +410,22 @@ export default function HotspotPage({ device, onNotify }) {
                       </td>
                       <td className="py-2.5 px-4 text-right">
                         <div className="inline-flex flex-wrap justify-end gap-1">
+                          <button
+                            onClick={() => setEditUserModal({
+                              originalName: u.name,
+                              name: u.name,
+                              password: u.password || '',
+                              profile: u.profile || 'default',
+                              limitUptime: u['limit-uptime'] || '',
+                              limitBytes: u['limit-bytes-total'] || '',
+                              comment: u.comment || '',
+                              disabled: !!u.disabled,
+                            })}
+                            className="unifi-btn-secondary py-1 px-2 text-[10px]"
+                            title="Edit User"
+                          >
+                            <Pencil className="w-3 h-3 text-[#006fff]" />
+                          </button>
                           <button onClick={() => topupUser(u, '1h')} className="unifi-btn-secondary py-1 px-2 text-[10px]" title="Tambah +1 Jam">
                             <Clock className="w-3 h-3 text-emerald-500" /> +1h
                           </button>
@@ -570,6 +600,48 @@ export default function HotspotPage({ device, onNotify }) {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Edit Hotspot User Modal */}
+      {editUserModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={saveEditUser} className="unifi-card w-full max-w-md p-6 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm">Edit Hotspot User: {editUserModal.originalName}</h3>
+              <button type="button" onClick={() => setEditUserModal(null)} className="text-slate-400 hover:text-slate-200"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-slate-500 block mb-1">Username</label>
+                <input className="unifi-input font-mono" required value={editUserModal.name} onChange={(e) => setEditUserModal({ ...editUserModal, name: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-slate-500 block mb-1">Password</label>
+                <input className="unifi-input font-mono" value={editUserModal.password} onChange={(e) => setEditUserModal({ ...editUserModal, password: e.target.value })} />
+              </div>
+            </div>
+            <div>
+              <label className="text-slate-500 block mb-1">Paket / Profile</label>
+              <select className="unifi-input" value={editUserModal.profile} onChange={(e) => setEditUserModal({ ...editUserModal, profile: e.target.value })}>
+                {data.profiles.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-slate-500 block mb-1">Limit Waktu</label>
+                <input className="unifi-input font-mono" placeholder="1h, 3h" value={editUserModal.limitUptime} onChange={(e) => setEditUserModal({ ...editUserModal, limitUptime: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-slate-500 block mb-1">Limit Kuota</label>
+                <input className="unifi-input font-mono" placeholder="2G" value={editUserModal.limitBytes} onChange={(e) => setEditUserModal({ ...editUserModal, limitBytes: e.target.value })} />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditUserModal(null)} className="unifi-btn-secondary">Cancel</button>
+              <button type="submit" className="unifi-btn-primary"><Save className="w-3.5 h-3.5" /> Save</button>
+            </div>
+          </form>
         </div>
       )}
 

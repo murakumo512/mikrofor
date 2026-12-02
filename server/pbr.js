@@ -298,6 +298,23 @@ async function addNetwatch(device, { host, interval = '10s', timeout = '1s', upS
   return { ok: true, cmd };
 }
 
+async function editNetwatch(device, { originalHost, host, interval = '10s', timeout = '1s', upScript = '', downScript = '', comment = '', disabled = false }) {
+  if (!originalHost) throw new Error('originalHost wajib diisi');
+  const parts = [
+    `host=${mt.rosStr(host || originalHost)}`,
+    `interval=${mt.rosStr(interval || '10s')}`,
+    `timeout=${mt.rosStr(timeout || '1s')}`,
+    `up-script=${mt.rosStr(upScript)}`,
+    `down-script=${mt.rosStr(downScript)}`,
+    `comment=${mt.rosStr(comment)}`,
+    `disabled=${disabled ? 'yes' : 'no'}`,
+  ];
+  const cmd = `/tool netwatch set [find host=${mt.rosStr(originalHost)}] ${parts.join(' ')}`;
+  const out = await mt.exec(device, cmd);
+  if (out.stdout && /failure|error|invalid|expected/i.test(out.stdout)) throw new Error(out.stdout);
+  return { ok: true, cmd };
+}
+
 async function toggleNetwatch(device, host, disabled) {
   const cmd = `/tool netwatch set [find host=${mt.rosStr(host)}] disabled=${disabled ? 'yes' : 'no'}`;
   await mt.exec(device, cmd);
@@ -318,6 +335,7 @@ module.exports = {
   togglePbrGroup,
   deletePbrGroup,
   addNetwatch,
+  editNetwatch,
   toggleNetwatch,
   deleteNetwatch,
 };

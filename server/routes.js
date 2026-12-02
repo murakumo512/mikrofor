@@ -13,6 +13,7 @@ const pbr = require('./pbr');
 const hotspot = require('./hotspot');
 const fortiExtras = require('./forti_extras');
 const bridge = require('./bridge');
+const sdwan = require('./sdwan');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'mikrofi-enterprise-secret-2026';
 const ADMIN_USER = process.env.ADMIN_USER || 'ukdw';
@@ -509,6 +510,48 @@ function createRouter() {
     try { res.json(await bridge.deleteBridgeVlan(dev, req.body || {})); } catch (err) { routerErr(res, err); }
   });
 
+  router.put('/devices/:id/bridge', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await bridge.editBridge(dev, req.body || {})); } catch (err) { routerErr(res, err); }
+  });
+
+  router.put('/devices/:id/bridge/vlan-svi', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await bridge.editVlanSvi(dev, req.body || {})); } catch (err) { routerErr(res, err); }
+  });
+
+  router.put('/devices/:id/bridge/vlan', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await bridge.editBridgeVlan(dev, req.body || {})); } catch (err) { routerErr(res, err); }
+  });
+
+  // ==================== SD-WAN (WIREGUARD OVERLAY & HUB-AND-SPOKE) ====================
+  router.get('/devices/:id/sdwan', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await sdwan.getSdwanState(dev)); } catch (err) { routerErr(res, err); }
+  });
+
+  router.post('/devices/:id/sdwan/hub-spoke', async (req, res) => {
+    const hub = getDevOr404(req, res);
+    if (!hub) return;
+    const { spokeDeviceId, ...opts } = req.body || {};
+    let spoke = null;
+    if (spokeDeviceId && spokeDeviceId !== 'manual') {
+      spoke = store.getDevice(spokeDeviceId);
+      if (!spoke) return res.status(404).json({ error: 'Spoke device not found' });
+      if (!store.canAccessSite(req.user, spoke.site)) return res.status(403).json({ error: 'Akses ditolak ke Spoke device' });
+    }
+    try {
+      const result = await sdwan.deployHubSpoke(hub, spoke, opts);
+      store.addAudit({ user: req.user.username, deviceId: hub.id, deviceName: hub.name, module: 'sdwan', action: 'hub_spoke', detail: `${result.tunnelName} (${spoke ? spoke.name : 'manual'})` });
+      res.json(result);
+    } catch (err) { routerErr(res, err); }
+  });
+
   // ==================== PORT / BRIDGE / VLAN CONFIG ====================
   router.get('/devices/:id/network-config', async (req, res) => {
     const dev = getDevOr404(req, res);
@@ -711,6 +754,12 @@ function createRouter() {
     } catch (err) { routerErr(res, err); }
   });
 
+  router.put('/devices/:id/vip', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await fortiExtras.editVip(dev, req.body || {})); } catch (err) { routerErr(res, err); }
+  });
+
   router.put('/devices/:id/vip/toggle', async (req, res) => {
     const dev = getDevOr404(req, res);
     if (!dev) return;
@@ -810,6 +859,12 @@ function createRouter() {
     } catch (err) {
       routerErr(res, err);
     }
+  });
+
+  router.put('/devices/:id/hotspot/users', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await hotspot.editUser(dev, req.body || {})); } catch (err) { routerErr(res, err); }
   });
 
   router.post('/devices/:id/hotspot/users/topup', async (req, res) => {
@@ -943,6 +998,12 @@ function createRouter() {
     } catch (err) {
       routerErr(res, err);
     }
+  });
+
+  router.put('/devices/:id/pbr/netwatch', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await pbr.editNetwatch(dev, req.body || {})); } catch (err) { routerErr(res, err); }
   });
 
   router.put('/devices/:id/pbr/netwatch/toggle', async (req, res) => {
@@ -1243,6 +1304,27 @@ function createRouter() {
     } catch (err) {
       routerErr(res, err);
     }
+  });
+
+  router.put('/devices/:id/dns/static', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    const { originalName, name, address = '', cname = '', ttl = '1d', comment = '', disabled = false } = req.body || {};
+    if (!originalName) return res.status(400).json({ error: 'originalName wajib diisi' });
+    const parts = [
+      `name=${mt.rosStr(name || originalName)}`,
+      address ? `address=${mt.rosStr(address)}` : '',
+      cname ? `cname=${mt.rosStr(cname)}` : '',
+      `ttl=${mt.rosStr(ttl || '1d')}`,
+      `comment=${mt.rosStr(comment)}`,
+      `disabled=${disabled ? 'yes' : 'no'}`,
+    ].filter(Boolean);
+    const cmd = `/ip dns static set [find name=${mt.rosStr(originalName)}] ${parts.join(' ')}`;
+    try {
+      const out = await mt.exec(dev, cmd);
+      if (out.stdout && /failure|error|invalid|expected/i.test(out.stdout)) return res.status(400).json({ error: out.stdout });
+      res.json({ ok: true, out });
+    } catch (err) { routerErr(res, err); }
   });
 
   router.delete('/devices/:id/dns/static', async (req, res) => {

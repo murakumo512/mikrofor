@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRightLeft, RefreshCw, Plus, Power, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, RefreshCw, Plus, Power, Trash2, Pencil, Save, X } from 'lucide-react';
 import { api } from '../api';
 
 export default function VirtualIpsPage({ device, onNotify }) {
   const [data, setData] = useState({ vips: [], interfaces: [] });
   const [loading, setLoading] = useState(true);
+  const [editVip, setEditVip] = useState(null);
   const [form, setForm] = useState({
     name: '',
     inInterface: 'any',
@@ -50,6 +51,19 @@ export default function VirtualIpsPage({ device, onNotify }) {
         body: { comment: v.comment, dstPort: v['dst-port'], toAddresses: v['to-addresses'], disabled: !v.disabled },
       });
       onNotify?.(`VIP ${v.disabled ? 'diaktifkan' : 'dinonaktifkan'}`, 'success');
+      load();
+    } catch (err) {
+      onNotify?.(err.message, 'error');
+    }
+  };
+
+  const saveEdit = async (e) => {
+    e.preventDefault();
+    if (!editVip) return;
+    try {
+      await api(`/devices/${device.id}/vip`, { method: 'PUT', body: editVip });
+      onNotify?.('Virtual IP diperbarui', 'success');
+      setEditVip(null);
       load();
     } catch (err) {
       onNotify?.(err.message, 'error');
@@ -160,6 +174,25 @@ export default function VirtualIpsPage({ device, onNotify }) {
                   </td>
                   <td className="py-2.5 px-4 text-right">
                     <div className="inline-flex gap-1.5">
+                      <button
+                        onClick={() => setEditVip({
+                          originalComment: v.comment || '',
+                          originalDstPort: v['dst-port'] || '',
+                          originalToAddresses: v['to-addresses'] || '',
+                          inInterface: v['in-interface'] || 'any',
+                          dstAddress: v['dst-address'] || '',
+                          protocol: v.protocol || 'tcp',
+                          extPort: v['dst-port'] || '',
+                          mappedIp: v['to-addresses'] || '',
+                          mappedPort: v['to-ports'] || '',
+                          comment: v.comment || '',
+                          disabled: !!v.disabled,
+                        })}
+                        className="unifi-btn-secondary py-1 px-2"
+                        title="Edit VIP"
+                      >
+                        <Pencil className="w-3.5 h-3.5 text-[#006fff]" />
+                      </button>
                       <button onClick={() => toggle(v)} className="unifi-btn-secondary py-1 px-2">
                         <Power className={`w-3.5 h-3.5 ${v.disabled ? 'text-emerald-500' : 'text-amber-500'}`} />
                       </button>
@@ -177,6 +210,55 @@ export default function VirtualIpsPage({ device, onNotify }) {
           </table>
         </div>
       </div>
+
+      {editVip && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={saveEdit} className="unifi-card w-full max-w-md p-6 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm">Edit Virtual IP (Port Forward)</h3>
+              <button type="button" onClick={() => setEditVip(null)} className="text-slate-400 hover:text-slate-200"><X className="w-4 h-4" /></button>
+            </div>
+            <div>
+              <label className="text-slate-500 block mb-1">External Interface</label>
+              <select className="unifi-input" value={editVip.inInterface} onChange={(e) => setEditVip({ ...editVip, inInterface: e.target.value })}>
+                <option value="any">Any Interface</option>
+                {data.interfaces.map((i) => <option key={i.name} value={i.name}>{i.name}</option>)}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-slate-500 block mb-1">Protocol</label>
+                <select className="unifi-input" value={editVip.protocol} onChange={(e) => setEditVip({ ...editVip, protocol: e.target.value })}>
+                  <option value="tcp">TCP</option>
+                  <option value="udp">UDP</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-500 block mb-1">External Port</label>
+                <input className="unifi-input font-mono" required value={editVip.extPort} onChange={(e) => setEditVip({ ...editVip, extPort: e.target.value })} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-slate-500 block mb-1">Mapped Internal IP</label>
+                <input className="unifi-input font-mono" required value={editVip.mappedIp} onChange={(e) => setEditVip({ ...editVip, mappedIp: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-slate-500 block mb-1">Mapped Port</label>
+                <input className="unifi-input font-mono" value={editVip.mappedPort} onChange={(e) => setEditVip({ ...editVip, mappedPort: e.target.value })} />
+              </div>
+            </div>
+            <div>
+              <label className="text-slate-500 block mb-1">Comment</label>
+              <input className="unifi-input" value={editVip.comment} onChange={(e) => setEditVip({ ...editVip, comment: e.target.value })} />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditVip(null)} className="unifi-btn-secondary">Cancel</button>
+              <button type="submit" className="unifi-btn-primary"><Save className="w-3.5 h-3.5" /> Save</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

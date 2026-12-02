@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   GitFork, RefreshCw, ShieldCheck, Scale, ArrowRight, Power, Trash2, Info,
-  Activity, Route as RouteIcon, Layers, Plus
+  Activity, Route as RouteIcon, Layers, Plus, Pencil, Save, X
 } from 'lucide-react';
 import { api } from '../api';
 
@@ -72,6 +72,7 @@ export default function PbrPage({ device, onNotify }) {
     downScript: '',
     comment: '',
   });
+  const [editNw, setEditNw] = useState(null);
 
   const load = async () => {
     if (!device) return;
@@ -184,6 +185,19 @@ export default function PbrPage({ device, onNotify }) {
         body: { host: n.host, disabled: !n.disabled },
       });
       onNotify?.(`Netwatch ${n.host} ${n.disabled ? 'diaktifkan' : 'dinonaktifkan'}`, 'success');
+      load();
+    } catch (err) {
+      onNotify?.(err.message, 'error');
+    }
+  };
+
+  const saveEditNw = async (e) => {
+    e.preventDefault();
+    if (!editNw) return;
+    try {
+      await api(`/devices/${device.id}/pbr/netwatch`, { method: 'PUT', body: editNw });
+      onNotify?.(`Netwatch ${editNw.host} diperbarui`, 'success');
+      setEditNw(null);
       load();
     } catch (err) {
       onNotify?.(err.message, 'error');
@@ -677,6 +691,22 @@ export default function PbrPage({ device, onNotify }) {
                       <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400">{n.comment || '-'}</td>
                       <td className="py-2.5 px-4 text-right">
                         <div className="inline-flex gap-1.5">
+                          <button
+                            onClick={() => setEditNw({
+                              originalHost: n.host,
+                              host: n.host,
+                              interval: n.interval || '10s',
+                              timeout: n.timeout || '1s',
+                              upScript: n['up-script'] || '',
+                              downScript: n['down-script'] || '',
+                              comment: n.comment || '',
+                              disabled: !!n.disabled,
+                            })}
+                            className="unifi-btn-secondary py-1 px-2 text-[11px]"
+                            title="Edit Netwatch"
+                          >
+                            <Pencil className="w-3 h-3 text-[#006fff]" />
+                          </button>
                           <button onClick={() => toggleNetwatch(n)} className="unifi-btn-secondary py-1 px-2 text-[11px]">
                             <Power className={`w-3 h-3 ${n.disabled ? 'text-emerald-500' : 'text-amber-500'}`} />
                           </button>
@@ -780,6 +810,47 @@ export default function PbrPage({ device, onNotify }) {
           </div>
         )}
       </div>
+
+      {editNw && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={saveEditNw} className="unifi-card w-full max-w-md p-6 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm">Edit Netwatch Monitor</h3>
+              <button type="button" onClick={() => setEditNw(null)} className="text-slate-400 hover:text-slate-200"><X className="w-4 h-4" /></button>
+            </div>
+            <div>
+              <label className="text-slate-500 block mb-1">Host IP</label>
+              <input className="unifi-input font-mono" required value={editNw.host} onChange={(e) => setEditNw({ ...editNw, host: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-slate-500 block mb-1">Interval</label>
+                <input className="unifi-input font-mono" value={editNw.interval} onChange={(e) => setEditNw({ ...editNw, interval: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-slate-500 block mb-1">Timeout</label>
+                <input className="unifi-input font-mono" value={editNw.timeout} onChange={(e) => setEditNw({ ...editNw, timeout: e.target.value })} />
+              </div>
+            </div>
+            <div>
+              <label className="text-slate-500 block mb-1">Up Script</label>
+              <input className="unifi-input font-mono" value={editNw.upScript} onChange={(e) => setEditNw({ ...editNw, upScript: e.target.value })} />
+            </div>
+            <div>
+              <label className="text-slate-500 block mb-1">Down Script</label>
+              <input className="unifi-input font-mono" value={editNw.downScript} onChange={(e) => setEditNw({ ...editNw, downScript: e.target.value })} />
+            </div>
+            <div>
+              <label className="text-slate-500 block mb-1">Comment</label>
+              <input className="unifi-input" value={editNw.comment} onChange={(e) => setEditNw({ ...editNw, comment: e.target.value })} />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditNw(null)} className="unifi-btn-secondary">Cancel</button>
+              <button type="submit" className="unifi-btn-primary"><Save className="w-3.5 h-3.5" /> Save</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

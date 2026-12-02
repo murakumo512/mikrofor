@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Network, Server, Users, Globe, Share2, Database,
   Shield, Wifi, Activity, Terminal, LogOut, Sun, Moon, Radio, ChevronDown, ChevronRight, Flame,
   Layers, MapPin, Clock, ShieldCheck, ShieldAlert, ScrollText, Sparkles, Palette, Pencil, X, Save,
-  GitFork, Ticket, ArrowRightLeft, Gauge, Route as RouteIcon, Lock
+  GitFork, Ticket, ArrowRightLeft, Gauge, Route as RouteIcon, Lock, Waypoints
 } from 'lucide-react';
 import { api, getToken, setToken } from './api';
 import DashboardPage from './pages/DashboardPage';
@@ -12,6 +12,7 @@ import DevicesPage from './pages/DevicesPage';
 import ClientsPage from './pages/ClientsPage';
 import IpInterfacesPage from './pages/IpInterfacesPage';
 import BridgeVlanPage from './pages/BridgeVlanPage';
+import SdwanPage from './pages/SdwanPage';
 import PbrPage from './pages/PbrPage';
 import DhcpPage from './pages/DhcpPage';
 import HotspotPage from './pages/HotspotPage';
@@ -52,7 +53,8 @@ const FORTIOS_MENU = [
       { id: 'dns', label: 'DNS & Strict Guard', icon: Database },
       { id: 'dhcp', label: 'DHCP Servers', icon: Share2 },
       { id: 'routes', label: 'Static & Dynamic Routes', icon: RouteIcon },
-      { id: 'pbr', label: 'Policy Routes / SD-WAN', icon: GitFork },
+      { id: 'sdwan', label: 'SD-WAN (WireGuard)', icon: Waypoints },
+      { id: 'pbr', label: 'Policy Routes (PBR/LB)', icon: GitFork },
     ],
   },
   {
@@ -446,6 +448,7 @@ export default function App() {
           {page === 'ip' && <IpInterfacesPage device={activeDevice} initialTab="addresses" onNotify={notify} />}
           {page === 'bridge' && <BridgeVlanPage device={activeDevice} onNotify={notify} />}
           {page === 'routes' && <IpInterfacesPage device={activeDevice} initialTab="routes" onNotify={notify} />}
+          {page === 'sdwan' && <SdwanPage device={activeDevice} devices={devices} telemetry={telemetry} onNotify={notify} />}
           {page === 'pbr' && <PbrPage device={activeDevice} onNotify={notify} />}
           {page === 'dhcp' && <DhcpPage device={activeDevice} onNotify={notify} />}
           {page === 'hotspot' && <HotspotPage device={activeDevice} onNotify={notify} />}

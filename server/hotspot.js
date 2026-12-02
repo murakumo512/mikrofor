@@ -184,6 +184,23 @@ async function topupUser(device, { name, currentLimitUptime = '', addUptime = '1
   return { ok: true };
 }
 
+async function editUser(device, { originalName, name, password = '', profile = 'default', limitUptime = '', limitBytes = '', comment = '', disabled = false }) {
+  if (!originalName) throw new Error('originalName wajib diisi');
+  const parts = [
+    `name=${mt.rosStr(name || originalName)}`,
+    password !== undefined ? `password=${mt.rosStr(password)}` : '',
+    `profile=${mt.rosStr(profile || 'default')}`,
+    limitUptime ? `limit-uptime=${mt.rosStr(limitUptime)}` : 'limit-uptime=0s',
+    limitBytes ? `limit-bytes-total=${mt.rosStr(limitBytes)}` : 'limit-bytes-total=0',
+    `comment=${mt.rosStr(comment)}`,
+    `disabled=${disabled ? 'yes' : 'no'}`,
+  ].filter(Boolean);
+  const cmd = `/ip hotspot user set [find name=${mt.rosStr(originalName)}] ${parts.join(' ')}`;
+  const out = await mt.exec(device, cmd);
+  if (out.stdout && /failure|error|invalid|expected/i.test(out.stdout)) throw new Error(out.stdout);
+  return { ok: true, cmd };
+}
+
 async function toggleUser(device, name, disabled) {
   const cmd = `/ip hotspot user set [find name=${mt.rosStr(name)}] disabled=${disabled ? 'yes' : 'no'}`;
   await mt.exec(device, cmd);
@@ -211,6 +228,7 @@ module.exports = {
   saveProfile,
   deleteProfile,
   createUsers,
+  editUser,
   topupUser,
   toggleUser,
   deleteUser,
