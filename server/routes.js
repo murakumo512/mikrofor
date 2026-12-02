@@ -316,6 +316,26 @@ function createRouter() {
     }
   });
 
+  router.put('/devices/:id/interfaces/:name', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    const { comment, mtu, disabled } = req.body || {};
+    const parts = [];
+    if (comment !== undefined) parts.push(`comment=${mt.rosStr(comment)}`);
+    if (mtu !== undefined && String(mtu).trim() !== '') parts.push(`mtu=${mt.rosStr(String(mtu).trim())}`);
+    if (disabled !== undefined) parts.push(`disabled=${disabled ? 'yes' : 'no'}`);
+    if (parts.length === 0) return res.status(400).json({ error: 'Tidak ada field yang diubah' });
+    const cmd = `/interface set [find name=${mt.rosStr(req.params.name)}] ${parts.join(' ')}`;
+    try {
+      const out = await mt.exec(dev, cmd);
+      if (out.stdout && /failure|error|invalid|expected/i.test(out.stdout)) return res.status(400).json({ error: out.stdout });
+      store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'interface', action: 'edit', command: cmd });
+      res.json({ ok: true, out });
+    } catch (err) {
+      routerErr(res, err);
+    }
+  });
+
   router.post('/devices/:id/interfaces/:name/toggle', async (req, res) => {
     const dev = getDevOr404(req, res);
     if (!dev) return;
@@ -1278,6 +1298,29 @@ function createRouter() {
     }
   });
 
+  router.put('/devices/:id/wireguard/interface', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    const { originalName, name, listenPort, mtu, comment = '', disabled = false } = req.body || {};
+    if (!originalName) return res.status(400).json({ error: 'originalName wajib diisi' });
+    const parts = [
+      name ? `name=${mt.rosStr(name)}` : '',
+      listenPort ? `listen-port=${Number(listenPort)}` : '',
+      mtu ? `mtu=${Number(mtu)}` : '',
+      `comment=${mt.rosStr(comment)}`,
+      `disabled=${disabled ? 'yes' : 'no'}`,
+    ].filter(Boolean);
+    const cmd = `/interface/wireguard set [find name=${mt.rosStr(originalName)}] ${parts.join(' ')}`;
+    try {
+      const out = await mt.exec(dev, cmd);
+      if (out.stdout && /failure|error|invalid|expected/i.test(out.stdout)) return res.status(400).json({ error: out.stdout });
+      store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'wireguard', action: 'edit_interface', command: cmd });
+      res.json({ ok: true, out });
+    } catch (err) {
+      routerErr(res, err);
+    }
+  });
+
   router.delete('/devices/:id/wireguard/interface', async (req, res) => {
     const dev = getDevOr404(req, res);
     if (!dev) return;
@@ -1347,6 +1390,31 @@ function createRouter() {
 
       store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'wireguard', action: 'add_peer', command: cmd });
       res.json({ ok: true, publicKey: peerPubKey, clientConfig, qrDataUrl });
+    } catch (err) {
+      routerErr(res, err);
+    }
+  });
+
+  router.put('/devices/:id/wireguard/peer', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    const { originalPublicKey, interface: iface, allowedAddress, endpointAddress = '', endpointPort = '', persistentKeepalive = '', comment = '', disabled = false } = req.body || {};
+    if (!originalPublicKey) return res.status(400).json({ error: 'originalPublicKey wajib diisi' });
+    const parts = [
+      iface ? `interface=${mt.rosStr(iface)}` : '',
+      allowedAddress ? `allowed-address=${mt.rosStr(allowedAddress)}` : '',
+      `endpoint-address=${mt.rosStr(endpointAddress)}`,
+      endpointPort ? `endpoint-port=${Number(endpointPort)}` : 'endpoint-port=0',
+      `persistent-keepalive=${mt.rosStr(persistentKeepalive || '0s')}`,
+      `comment=${mt.rosStr(comment)}`,
+      `disabled=${disabled ? 'yes' : 'no'}`,
+    ].filter(Boolean);
+    const cmd = `/interface/wireguard/peers set [find public-key=${mt.rosStr(originalPublicKey)}] ${parts.join(' ')}`;
+    try {
+      const out = await mt.exec(dev, cmd);
+      if (out.stdout && /failure|error|invalid|expected/i.test(out.stdout)) return res.status(400).json({ error: out.stdout });
+      store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'wireguard', action: 'edit_peer', command: cmd });
+      res.json({ ok: true, out });
     } catch (err) {
       routerErr(res, err);
     }

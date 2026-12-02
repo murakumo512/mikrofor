@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Shield, Plus, Trash2, RefreshCw, Copy, QrCode, KeyRound, X } from 'lucide-react';
+import { Shield, Plus, Trash2, RefreshCw, Copy, QrCode, KeyRound, X, Pencil, Save } from 'lucide-react';
 import { api } from '../api';
 
 export default function WireguardPage({ device, onNotify }) {
   const [data, setData] = useState({ supported: true, interfaces: [], peers: [] });
   const [loading, setLoading] = useState(true);
+  const [editModal, setEditModal] = useState(null);
   const [ifForm, setIfForm] = useState({ name: 'wg-enterprise', listenPort: 51820, mtu: 1420, ipAddress: '10.66.66.1/24', comment: '' });
   const [peerForm, setPeerForm] = useState({
     interface: '',
@@ -94,6 +95,24 @@ export default function WireguardPage({ device, onNotify }) {
     }
   };
 
+  const saveEdit = async (e) => {
+    e.preventDefault();
+    if (!editModal) return;
+    try {
+      if (editModal.kind === 'interface') {
+        await api(`/devices/${device.id}/wireguard/interface`, { method: 'PUT', body: editModal });
+        onNotify?.(`WireGuard interface "${editModal.name}" diperbarui`, 'success');
+      } else {
+        await api(`/devices/${device.id}/wireguard/peer`, { method: 'PUT', body: editModal });
+        onNotify?.('WireGuard peer diperbarui', 'success');
+      }
+      setEditModal(null);
+      load();
+    } catch (err) {
+      onNotify?.(err.message, 'error');
+    }
+  };
+
   const copyText = (txt) => {
     navigator.clipboard.writeText(txt);
     onNotify?.('Disalin ke clipboard', 'success');
@@ -173,9 +192,26 @@ export default function WireguardPage({ device, onNotify }) {
                     <button onClick={() => copyText(w['public-key'])} className="text-[#006fff] hover:underline shrink-0">Copy</button>
                   </div>
                 </div>
-                <button onClick={() => deleteInterface(w.name)} className="unifi-btn-danger">
-                  <Trash2 className="w-3.5 h-3.5" /> Delete
-                </button>
+                <div className="inline-flex gap-1.5">
+                  <button
+                    onClick={() => setEditModal({
+                      kind: 'interface',
+                      originalName: w.name,
+                      name: w.name,
+                      listenPort: Number(w['listen-port'] || 51820),
+                      mtu: Number(w.mtu || 1420),
+                      comment: w.comment || '',
+                      disabled: !!w.disabled,
+                    })}
+                    className="unifi-btn-secondary py-1.5 px-2.5 text-xs"
+                    title="Edit WireGuard Interface"
+                  >
+                    <Pencil className="w-3.5 h-3.5 text-[#006fff]" /> Edit
+                  </button>
+                  <button onClick={() => deleteInterface(w.name)} className="unifi-btn-danger">
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </button>
+                </div>
               </div>
             ))}
             {data.interfaces.length === 0 && (
@@ -250,9 +286,28 @@ export default function WireguardPage({ device, onNotify }) {
                   <td className="py-2.5 px-4 font-mono text-slate-400 max-w-[200px] truncate">{p['public-key']}</td>
                   <td className="py-2.5 px-4 font-mono text-slate-400">{p['last-handshake'] || 'never'}</td>
                   <td className="py-2.5 px-4 text-right">
-                    <button onClick={() => deletePeer(p['public-key'])} className="unifi-btn-danger py-1 px-2">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="inline-flex gap-1.5">
+                      <button
+                        onClick={() => setEditModal({
+                          kind: 'peer',
+                          originalPublicKey: p['public-key'],
+                          interface: p.interface,
+                          allowedAddress: p['allowed-address'] || '',
+                          endpointAddress: p['endpoint-address'] || '',
+                          endpointPort: p['endpoint-port'] || '',
+                          persistentKeepalive: p['persistent-keepalive'] || '',
+                          comment: p.comment || '',
+                          disabled: !!p.disabled,
+                        })}
+                        className="unifi-btn-secondary py-1 px-2"
+                        title="Edit Peer"
+                      >
+                        <Pencil className="w-3.5 h-3.5 text-[#006fff]" />
+                      </button>
+                      <button onClick={() => deletePeer(p['public-key'])} className="unifi-btn-danger py-1 px-2">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -263,6 +318,85 @@ export default function WireguardPage({ device, onNotify }) {
           </table>
         </div>
       </div>
+
+      {/* Edit WireGuard Interface / Peer Modal */}
+      {editModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={saveEdit} className="unifi-card w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm">Edit WireGuard {editModal.kind === 'interface' ? 'Interface' : 'Peer'}</h3>
+              <button type="button" onClick={() => setEditModal(null)} className="text-slate-400 hover:text-slate-200"><X className="w-4 h-4" /></button>
+            </div>
+            {editModal.kind === 'interface' ? (
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Interface Name</label>
+                  <input className="unifi-input" required value={editModal.name} onChange={(e) => setEditModal({ ...editModal, name: e.target.value })} />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Listen Port</label>
+                    <input className="unifi-input font-mono" type="number" value={editModal.listenPort} onChange={(e) => setEditModal({ ...editModal, listenPort: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">MTU</label>
+                    <input className="unifi-input font-mono" type="number" value={editModal.mtu} onChange={(e) => setEditModal({ ...editModal, mtu: e.target.value })} />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Comment</label>
+                  <input className="unifi-input" value={editModal.comment} onChange={(e) => setEditModal({ ...editModal, comment: e.target.value })} />
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+                  <input type="checkbox" checked={editModal.disabled} onChange={(e) => setEditModal({ ...editModal, disabled: e.target.checked })} className="rounded" />
+                  <span>Disable WireGuard Interface</span>
+                </label>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">WG Interface</label>
+                  <select className="unifi-input" value={editModal.interface} onChange={(e) => setEditModal({ ...editModal, interface: e.target.value })}>
+                    {data.interfaces.map((w) => <option key={w.name} value={w.name}>{w.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Allowed Address</label>
+                  <input className="unifi-input font-mono" required value={editModal.allowedAddress} onChange={(e) => setEditModal({ ...editModal, allowedAddress: e.target.value })} />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Endpoint Address (Opsional)</label>
+                    <input className="unifi-input font-mono" value={editModal.endpointAddress} onChange={(e) => setEditModal({ ...editModal, endpointAddress: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Endpoint Port</label>
+                    <input className="unifi-input font-mono" type="number" value={editModal.endpointPort} onChange={(e) => setEditModal({ ...editModal, endpointPort: e.target.value })} />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Persistent Keepalive</label>
+                    <input className="unifi-input font-mono" placeholder="25s" value={editModal.persistentKeepalive} onChange={(e) => setEditModal({ ...editModal, persistentKeepalive: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Comment / Name</label>
+                    <input className="unifi-input" value={editModal.comment} onChange={(e) => setEditModal({ ...editModal, comment: e.target.value })} />
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+                  <input type="checkbox" checked={editModal.disabled} onChange={(e) => setEditModal({ ...editModal, disabled: e.target.checked })} className="rounded" />
+                  <span>Disable Peer</span>
+                </label>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditModal(null)} className="unifi-btn-secondary">Cancel</button>
+              <button type="submit" className="unifi-btn-primary"><Save className="w-3.5 h-3.5" /> Save Changes</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Generated Client QR & Config Modal */}
       {generatedClient && (
