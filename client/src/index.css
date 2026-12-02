@@ -35,24 +35,26 @@
   background: rgba(100, 116, 139, 0.6);
 }
 
-.unifi-card {
-  @apply bg-white dark:bg-[#161a22] border border-slate-200/80 dark:border-[#242a35] rounded-xl shadow-sm;
-}
+@layer components {
+  .unifi-card {
+    @apply bg-white dark:bg-[#161a22] border border-slate-200/80 dark:border-[#242a35] rounded-xl shadow-sm;
+  }
 
-.unifi-input {
-  @apply w-full px-3 py-2 text-sm rounded-lg bg-slate-50 dark:bg-[#0f1218] border border-slate-200 dark:border-[#2a3140] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#006fff]/40 focus:border-[#006fff] transition;
-}
+  .unifi-input {
+    @apply w-full px-3 py-2 text-sm rounded-lg bg-slate-50 dark:bg-[#0f1218] border border-slate-200 dark:border-[#2a3140] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#006fff]/40 focus:border-[#006fff] transition;
+  }
 
-.unifi-btn-primary {
-  @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-[#006fff] hover:bg-[#005ad1] text-white transition disabled:opacity-50 disabled:cursor-not-allowed shadow-sm;
-}
+  .unifi-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-[#006fff] hover:bg-[#005ad1] text-white transition disabled:opacity-50 disabled:cursor-not-allowed shadow-sm;
+  }
 
-.unifi-btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#222733] dark:hover:bg-[#2c3342] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-[#303848] transition disabled:opacity-50;
-}
+  .unifi-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#222733] dark:hover:bg-[#2c3342] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-[#303848] transition disabled:opacity-50;
+  }
 
-.unifi-btn-danger {
-  @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/20 transition;
+  .unifi-btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/20 transition;
+  }
 }
 
 /* ==================== JELLY SOFT PASTEL THEME (NO MOTION) ==================== */

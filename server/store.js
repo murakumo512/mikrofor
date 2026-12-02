@@ -218,6 +218,114 @@ function updateSettings(patch) {
   return settings;
 }
 
+// ==================== MULTI-USER RBAC & PER-SITE ACCESS ====================
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+function hashPassword(pass, salt) {
+  const s = salt || crypto.randomBytes(8).toString('hex');
+  const hash = crypto.createHash('sha256').update(`${s}:${pass}`).digest('hex');
+  return `${s}:${hash}`;
+}
+function verifyPassword(pass, stored) {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, expected] = stored.split(':');
+  const actual = crypto.createHash('sha256').update(`${salt}:${pass}`).digest('hex');
+  return actual === expected;
+}
+
+let users = readJSON(USERS_FILE, null);
+if (!Array.isArray(users) || users.length === 0) {
+  const defUser = process.env.ADMIN_USER || 'ukdw';
+  const defPass = process.env.ADMIN_PASS || 'ukdw';
+  users = [
+    {
+      username: defUser,
+      passwordHash: hashPassword(defPass),
+      role: 'superadmin',
+      sites: ['*'],
+      fullName: 'Super Administrator',
+      enabled: true,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+  writeJSON(USERS_FILE, users);
+}
+
+function sanitizeUser(u) {
+  if (!u) return null;
+  const { passwordHash, ...rest } = u;
+  return rest;
+}
+
+function getUsers() {
+  return users.map(sanitizeUser);
+}
+
+function authenticateUser(username, password) {
+  const u = users.find((x) => x.username === username && x.enabled !== false);
+  if (!u) return null;
+  if (!verifyPassword(password, u.passwordHash)) return null;
+  return sanitizeUser(u);
+}
+
+function upsertUser({ username, password, role = 'site_admin', sites = ['*'], fullName = '', enabled = true }) {
+  const cleanName = String(username || '').trim().toLowerCase();
+  if (!cleanName) throw new Error('Username wajib diisi');
+  const validRoles = ['superadmin', 'site_admin', 'operator', 'viewer'];
+  const cleanRole = validRoles.includes(role) ? role : 'site_admin';
+  const cleanSites = cleanRole === 'superadmin'
+    ? ['*']
+    : (Array.isArray(sites) ? sites : String(sites || '').split(',')).map((s) => s.trim()).filter(Boolean);
+  if (cleanRole !== 'superadmin' && cleanSites.length === 0) {
+    throw new Error('Minimal 1 Site harus dipilih untuk role non-superadmin');
+  }
+
+  const idx = users.findIndex((u) => u.username === cleanName);
+  if (idx >= 0) {
+    users[idx] = {
+      ...users[idx],
+      role: cleanRole,
+      sites: cleanSites,
+      fullName: fullName || users[idx].fullName,
+      enabled: enabled !== false,
+      ...(password ? { passwordHash: hashPassword(password) } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+  } else {
+    if (!password) throw new Error('Password wajib diisi untuk user baru');
+    users.push({
+      username: cleanName,
+      passwordHash: hashPassword(password),
+      role: cleanRole,
+      sites: cleanSites,
+      fullName: fullName || cleanName,
+      enabled: enabled !== false,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  writeJSON(USERS_FILE, users);
+  return sanitizeUser(users.find((u) => u.username === cleanName));
+}
+
+function deleteUser(username) {
+  const superadmins = users.filter((u) => u.role === 'superadmin' && u.username !== username);
+  const target = users.find((u) => u.username === username);
+  if (!target) return false;
+  if (target.role === 'superadmin' && superadmins.length === 0) {
+    throw new Error('Tidak bisa menghapus superadmin terakhir');
+  }
+  users = users.filter((u) => u.username !== username);
+  writeJSON(USERS_FILE, users);
+  return true;
+}
+
+function canAccessSite(user, siteName) {
+  if (!user) return false;
+  if (user.role === 'superadmin') return true;
+  const allowed = user.sites || [];
+  if (allowed.includes('*')) return true;
+  return allowed.includes(siteName || 'Default Site');
+}
+
 module.exports = {
   getDevices,
   getDevice,
@@ -234,4 +342,9 @@ module.exports = {
   deleteProfile,
   getSettings,
   updateSettings,
+  getUsers,
+  authenticateUser,
+  upsertUser,
+  deleteUser,
+  canAccessSite,
 };

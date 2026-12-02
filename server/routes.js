@@ -12,6 +12,7 @@ const syslog = require('./syslog');
 const pbr = require('./pbr');
 const hotspot = require('./hotspot');
 const fortiExtras = require('./forti_extras');
+const bridge = require('./bridge');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'mikrofi-enterprise-secret-2026';
 const ADMIN_USER = process.env.ADMIN_USER || 'ukdw';
@@ -34,6 +35,10 @@ function getDevOr404(req, res) {
   const dev = store.getDevice(req.params.id);
   if (!dev) {
     res.status(404).json({ error: 'Device not found' });
+    return null;
+  }
+  if (req.user && !store.canAccessSite(req.user, dev.site)) {
+    res.status(403).json({ error: `Akses ditolak: akun Anda tidak memiliki izin untuk site "${dev.site || 'Default Site'}"` });
     return null;
   }
   return dev;
@@ -61,18 +66,31 @@ function createRouter() {
     });
   });
 
-  // Login
+  // Login (Multi-User RBAC + Per-Site Access)
   router.post('/auth/login', (req, res) => {
     const { username, password } = req.body || {};
-    if (username === ADMIN_USER && password === ADMIN_PASS) {
-      const token = jwt.sign({ username, role: 'superadmin' }, JWT_SECRET, { expiresIn: '7d' });
-      store.addAudit({ user: username, module: 'auth', action: 'login', detail: 'Console sign-in' });
-      return res.json({ token, user: { username, role: 'superadmin' } });
+    let user = store.authenticateUser(String(username || '').trim().toLowerCase(), password || '');
+    if (!user && username === ADMIN_USER && password === ADMIN_PASS) {
+      user = { username, role: 'superadmin', sites: ['*'], fullName: 'Super Administrator' };
+    }
+    if (user) {
+      const payload = { username: user.username, role: user.role, sites: user.sites || ['*'], fullName: user.fullName || user.username };
+      const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+      store.addAudit({ user: user.username, module: 'auth', action: 'login', detail: `Role: ${user.role} | Sites: ${(user.sites || ['*']).join(',')}` });
+      return res.json({ token, user: payload });
     }
     return res.status(401).json({ error: 'Username atau password salah' });
   });
 
   router.use(authMiddleware);
+
+  // Read-only enforcement for Viewer role
+  router.use((req, res, next) => {
+    if (req.user?.role === 'viewer' && req.method !== 'GET') {
+      return res.status(403).json({ error: 'Role Viewer (Read-Only) tidak diizinkan mengubah konfigurasi' });
+    }
+    return next();
+  });
 
   router.get('/auth/me', (req, res) => {
     res.json({ user: req.user, settings: store.getSettings() });
@@ -83,9 +101,39 @@ function createRouter() {
     res.json(updated);
   });
 
+  // ==================== ADMIN USERS & ROLES (SUPERADMIN ONLY) ====================
+  router.get('/users', (req, res) => {
+    if (req.user?.role !== 'superadmin') return res.status(403).json({ error: 'Hanya Superadmin yang dapat mengelola users' });
+    const allSites = Array.from(new Set(store.getDevices().map((d) => d.site || 'Default Site')));
+    res.json({ users: store.getUsers(), sites: allSites });
+  });
+
+  router.post('/users', (req, res) => {
+    if (req.user?.role !== 'superadmin') return res.status(403).json({ error: 'Hanya Superadmin yang dapat mengelola users' });
+    try {
+      const u = store.upsertUser(req.body || {});
+      store.addAudit({ user: req.user.username, module: 'users', action: 'upsert_user', detail: `${u.username} (${u.role}) -> ${(u.sites || []).join(',')}` });
+      res.json({ ok: true, user: u });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.delete('/users/:username', (req, res) => {
+    if (req.user?.role !== 'superadmin') return res.status(403).json({ error: 'Hanya Superadmin yang dapat menghapus users' });
+    try {
+      store.deleteUser(req.params.username);
+      store.addAudit({ user: req.user.username, module: 'users', action: 'delete_user', detail: req.params.username });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   // ==================== DEVICES & ADOPTION ====================
   router.get('/devices', (req, res) => {
-    res.json(store.getDevices().map(store.sanitizeDevice));
+    const filtered = store.getDevices().filter((d) => store.canAccessSite(req.user, d.site));
+    res.json(filtered.map(store.sanitizeDevice));
   });
 
   router.post('/devices', async (req, res) => {
@@ -388,6 +436,77 @@ function createRouter() {
     } catch (err) {
       routerErr(res, err);
     }
+  });
+
+  // ==================== BRIDGE & CISCO-STYLE SWITCHPORT VLAN ====================
+  router.get('/devices/:id/bridge', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await bridge.getBridgeState(dev)); } catch (err) { routerErr(res, err); }
+  });
+
+  router.post('/devices/:id/bridge', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try {
+      const out = await bridge.createBridge(dev, req.body || {});
+      store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'bridge', action: 'add_bridge', command: out.cmd });
+      res.json(out);
+    } catch (err) { routerErr(res, err); }
+  });
+
+  router.put('/devices/:id/bridge/vlan-filtering', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try {
+      const out = await bridge.toggleBridgeVlanFiltering(dev, req.body || {});
+      store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'bridge', action: 'toggle_vlan_filtering', command: out.cmd });
+      res.json(out);
+    } catch (err) { routerErr(res, err); }
+  });
+
+  router.delete('/devices/:id/bridge', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await bridge.deleteBridge(dev, req.body?.name)); } catch (err) { routerErr(res, err); }
+  });
+
+  router.post('/devices/:id/bridge/vlan-svi', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try {
+      const out = await bridge.createVlanSvi(dev, req.body || {});
+      store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'bridge', action: 'add_vlan_svi', command: (out.cmds || []).join('; ') });
+      res.json(out);
+    } catch (err) { routerErr(res, err); }
+  });
+
+  router.delete('/devices/:id/bridge/vlan-svi', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await bridge.deleteVlanSvi(dev, req.body?.name)); } catch (err) { routerErr(res, err); }
+  });
+
+  router.post('/devices/:id/bridge/switchport', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try {
+      const out = await bridge.configureSwitchport(dev, req.body || {});
+      store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'bridge', action: 'switchport', command: (out.cmds || []).join('; ') });
+      res.json(out);
+    } catch (err) { routerErr(res, err); }
+  });
+
+  router.delete('/devices/:id/bridge/port', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await bridge.deleteBridgePort(dev, req.body?.interface)); } catch (err) { routerErr(res, err); }
+  });
+
+  router.delete('/devices/:id/bridge/vlan', async (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
+    try { res.json(await bridge.deleteBridgeVlan(dev, req.body || {})); } catch (err) { routerErr(res, err); }
   });
 
   // ==================== PORT / BRIDGE / VLAN CONFIG ====================

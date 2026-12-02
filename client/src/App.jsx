@@ -11,9 +11,11 @@ import TopologyPage from './pages/TopologyPage';
 import DevicesPage from './pages/DevicesPage';
 import ClientsPage from './pages/ClientsPage';
 import IpInterfacesPage from './pages/IpInterfacesPage';
+import BridgeVlanPage from './pages/BridgeVlanPage';
 import PbrPage from './pages/PbrPage';
 import DhcpPage from './pages/DhcpPage';
 import HotspotPage from './pages/HotspotPage';
+import UsersAdminPage from './pages/UsersAdminPage';
 import DnsPage from './pages/DnsPage';
 import WireguardPage from './pages/WireguardPage';
 import CapsmanPage from './pages/CapsmanPage';
@@ -46,6 +48,7 @@ const FORTIOS_MENU = [
     icon: Globe,
     items: [
       { id: 'ip', label: 'Interfaces & VLAN', icon: Globe },
+      { id: 'bridge', label: 'Bridge & VLAN (Cisco)', icon: Network },
       { id: 'dns', label: 'DNS & Strict Guard', icon: Database },
       { id: 'dhcp', label: 'DHCP Servers', icon: Share2 },
       { id: 'routes', label: 'Static & Dynamic Routes', icon: RouteIcon },
@@ -89,6 +92,7 @@ const FORTIOS_MENU = [
     icon: Ticket,
     items: [
       { id: 'hotspot', label: 'Captive Portal & Billing', icon: Ticket },
+      { id: 'users-admin', label: 'Admin Users & Roles', icon: Users, superadminOnly: true },
     ],
   },
   {
@@ -113,6 +117,7 @@ const FORTIOS_MENU = [
 
 export default function App() {
   const [authed, setAuthed] = useState(Boolean(getToken()));
+  const [currentUser, setCurrentUser] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('mikrofi_theme') || 'jelly'); // 'dark' | 'light' | 'adminty' | 'jelly'
   const [brandName, setBrandName] = useState(() => localStorage.getItem('mikrofi_brand_name') || 'Network Console');
   const [brandSub, setBrandSub] = useState(() => localStorage.getItem('mikrofi_brand_sub') || 'MikroTik Controller');
@@ -208,7 +213,12 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (authed) loadDevices();
+    if (authed) {
+      loadDevices();
+      api('/auth/me').then((r) => setCurrentUser(r?.user || null)).catch(() => {});
+    } else {
+      setCurrentUser(null);
+    }
   }, [authed]);
 
   // Load historical metrics & subscribe WebSocket telemetry for active device
@@ -312,7 +322,7 @@ export default function App() {
 
                 {isOpen && (
                   <div className="lg:pl-3 space-y-0.5">
-                    {grp.items.map((item) => {
+                    {grp.items.filter((item) => !item.superadminOnly || currentUser?.role === 'superadmin').map((item) => {
                       const Icon = item.icon;
                       const active = page === item.id;
                       return (
@@ -434,10 +444,12 @@ export default function App() {
           )}
           {page === 'clients' && <ClientsPage device={activeDevice} onNotify={notify} />}
           {page === 'ip' && <IpInterfacesPage device={activeDevice} initialTab="addresses" onNotify={notify} />}
+          {page === 'bridge' && <BridgeVlanPage device={activeDevice} onNotify={notify} />}
           {page === 'routes' && <IpInterfacesPage device={activeDevice} initialTab="routes" onNotify={notify} />}
           {page === 'pbr' && <PbrPage device={activeDevice} onNotify={notify} />}
           {page === 'dhcp' && <DhcpPage device={activeDevice} onNotify={notify} />}
           {page === 'hotspot' && <HotspotPage device={activeDevice} onNotify={notify} />}
+          {page === 'users-admin' && <UsersAdminPage onNotify={notify} />}
           {page === 'dns' && <DnsPage device={activeDevice} onNotify={notify} />}
           {page === 'forti-policy' && <FortiPolicyPage device={activeDevice} onNotify={notify} onNavigate={navigateTo} />}
           {page === 'forti-addresses' && <FortiObjectsPage device={activeDevice} initialSection="addresses" onNotify={notify} />}
