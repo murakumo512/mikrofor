@@ -2,21 +2,30 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
-const cors = require('cors');
 const { WebSocketServer } = require('ws');
 const store = require('./store');
 const mt = require('./mikrotik');
 const syslog = require('./syslog');
+const security = require('./security');
 const { createRouter } = require('./routes');
 
 const PORT = Number(process.env.PORT || 8080);
 const app = express();
 
-app.use(cors());
-app.use(express.json({ limit: '2mb' }));
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
-// API Routes
-app.use('/api', createRouter());
+app.use(security.securityHeaders);
+app.use(security.strictCors);
+app.use(express.json({ limit: '1mb' }));
+
+// Global API rate limit (300 req/min per IP)
+const apiRateLimiter = security.createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 300,
+  message: 'Terlalu banyak request API. Coba lagi sebentar.',
+});
+app.use('/api', apiRateLimiter, createRouter());
 
 // Serve built React frontend
 const distDir = path.join(__dirname, '..', 'client', 'dist');
@@ -46,16 +55,33 @@ if (fs.existsSync(distDir)) {
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 
-// Track which deviceId each WS client is watching
+// Track which deviceId & authenticated user each WS client is watching
 const clientSubs = new Map();
 
-wss.on('connection', (ws) => {
-  clientSubs.set(ws, { deviceId: null });
+wss.on('connection', (ws, req) => {
+  // Block Cross-Site WebSocket Hijacking (CSWSH)
+  if (!security.isOriginAllowed(req.headers.origin, req)) {
+    ws.close(4003, 'Forbidden origin');
+    return;
+  }
+  // Require valid JWT session cookie or Bearer token
+  const user = security.verifyToken(security.extractToken(req));
+  if (!user) {
+    ws.close(4001, 'Unauthorized');
+    return;
+  }
+
+  clientSubs.set(ws, { deviceId: null, user });
   ws.on('message', (raw) => {
     try {
       const msg = JSON.parse(raw.toString());
-      if (msg.type === 'subscribe' && msg.deviceId) {
-        clientSubs.set(ws, { deviceId: msg.deviceId });
+      if (msg.type === 'subscribe' && typeof msg.deviceId === 'string') {
+        const dev = store.getDevice(msg.deviceId);
+        if (!dev || !store.canAccessSite(user, dev.site)) {
+          ws.send(JSON.stringify({ type: 'error', error: 'Access denied to requested device' }));
+          return;
+        }
+        clientSubs.set(ws, { deviceId: dev.id, user });
       }
     } catch {}
   });
@@ -168,12 +194,13 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`[MikroFi] Enterprise MikroTik Controller running on http://0.0.0.0:${PORT}`);
 });
 
-// Start built-in UDP Syslog Collector -> persisted to NFS /app/data/syslog & streamed over WebSocket
+// Start built-in UDP Syslog Collector -> persisted to NFS /app/data/syslog & streamed over authenticated WebSocket
 syslog.startSyslogServer((ev) => {
   const payload = JSON.stringify({ type: 'syslog', event: ev });
-  for (const ws of clientSubs.keys()) {
-    if (ws.readyState === 1) {
-      try { ws.send(payload); } catch {}
-    }
+  const srcDev = ev?.sourceIp ? store.getDevices().find((d) => d.host === ev.sourceIp) : null;
+  for (const [ws, sub] of clientSubs.entries()) {
+    if (ws.readyState !== 1 || !sub?.user) continue;
+    if (srcDev && !store.canAccessSite(sub.user, srcDev.site)) continue;
+    try { ws.send(payload); } catch {}
   }
 });

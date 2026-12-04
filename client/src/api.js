@@ -1,30 +1,28 @@
-const TOKEN_KEY = 'mikrofi_token';
+// Wipe any legacy localStorage JWT from older builds (sessions now live in HttpOnly cookies)
+try {
+  localStorage.removeItem('mikrofi_token');
+} catch {}
 
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
-}
-
-export function setToken(t) {
-  if (t) localStorage.setItem(TOKEN_KEY, t);
-  else localStorage.removeItem(TOKEN_KEY);
+export async function logout() {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  } catch {}
 }
 
 export async function api(path, options = {}) {
-  const token = getToken();
   const headers = {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
   const res = await fetch(`/api${path}`, {
     ...options,
+    credentials: 'same-origin',
     headers,
     body: options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && path !== '/auth/login') {
-      setToken('');
+    if (res.status === 401 && path !== '/auth/login' && path !== '/auth/me') {
       window.location.reload();
     }
     throw new Error(data.error || `HTTP ${res.status}`);

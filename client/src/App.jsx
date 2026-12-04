@@ -5,7 +5,7 @@ import {
   Layers, MapPin, Clock, ShieldCheck, ShieldAlert, ScrollText, Sparkles, Palette, Pencil, X, Save,
   GitFork, Ticket, ArrowRightLeft, Gauge, Route as RouteIcon, Lock, Waypoints
 } from 'lucide-react';
-import { api, getToken, setToken } from './api';
+import { api, logout } from './api';
 import DashboardPage from './pages/DashboardPage';
 import TopologyPage from './pages/TopologyPage';
 import DevicesPage from './pages/DevicesPage';
@@ -118,7 +118,8 @@ const FORTIOS_MENU = [
 ];
 
 export default function App() {
-  const [authed, setAuthed] = useState(Boolean(getToken()));
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authed, setAuthed] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('mikrofi_theme') || 'jelly'); // 'dark' | 'light' | 'adminty' | 'jelly'
   const [brandName, setBrandName] = useState(() => localStorage.getItem('mikrofi_brand_name') || 'Network Console');
@@ -215,10 +216,28 @@ export default function App() {
     }
   };
 
+  // Check HttpOnly session cookie on initial load
+  useEffect(() => {
+    api('/auth/me')
+      .then((r) => {
+        if (r?.user) {
+          setCurrentUser(r.user);
+          setAuthed(true);
+        }
+      })
+      .catch(() => {
+        setAuthed(false);
+        setCurrentUser(null);
+      })
+      .finally(() => setAuthChecked(true));
+  }, []);
+
   useEffect(() => {
     if (authed) {
       loadDevices();
-      api('/auth/me').then((r) => setCurrentUser(r?.user || null)).catch(() => {});
+      if (!currentUser) {
+        api('/auth/me').then((r) => setCurrentUser(r?.user || null)).catch(() => {});
+      }
     } else {
       setCurrentUser(null);
     }
@@ -256,8 +275,16 @@ export default function App() {
     };
   }, [authed, activeDeviceId]);
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-[#0b0e14] flex items-center justify-center text-slate-400 text-xs">
+        Verifying secure session...
+      </div>
+    );
+  }
+
   if (!authed) {
-    return <LoginScreen brandName={brandName} brandSub={brandSub} onSuccess={() => setAuthed(true)} />;
+    return <LoginScreen brandName={brandName} brandSub={brandSub} onSuccess={(u) => { setCurrentUser(u || null); setAuthed(true); }} />;
   }
 
   const sites = Array.from(new Set(devices.map((d) => d.site || 'Default Site')));
@@ -375,7 +402,7 @@ export default function App() {
             </span>
           </button>
           <button
-            onClick={() => { setToken(''); setAuthed(false); }}
+            onClick={async () => { await logout(); setCurrentUser(null); setAuthed(false); }}
             aria-label="Sign Out"
             className="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-xs text-rose-400 hover:bg-rose-500/10"
           >
@@ -515,8 +542,8 @@ export default function App() {
 }
 
 function LoginScreen({ brandName, brandSub, onSuccess }) {
-  const [username, setUsername] = useState('ukdw');
-  const [password, setPassword] = useState('ukdw');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -526,8 +553,7 @@ function LoginScreen({ brandName, brandSub, onSuccess }) {
     setErr('');
     try {
       const res = await api('/auth/login', { method: 'POST', body: { username, password } });
-      setToken(res.token);
-      onSuccess();
+      onSuccess(res?.user);
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -551,11 +577,11 @@ function LoginScreen({ brandName, brandSub, onSuccess }) {
         <div className="space-y-3">
           <div>
             <label className="text-xs text-slate-400 block mb-1">Username</label>
-            <input className="unifi-input" value={username} onChange={(e) => setUsername(e.target.value)} required />
+            <input className="unifi-input" autoComplete="username" placeholder="Enter username" value={username} onChange={(e) => setUsername(e.target.value)} required />
           </div>
           <div>
             <label className="text-xs text-slate-400 block mb-1">Password</label>
-            <input className="unifi-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <input className="unifi-input" type="password" autoComplete="current-password" placeholder="Enter password" value={password} onChange={(e) => setPassword(e.target.value)} required />
           </div>
         </div>
 

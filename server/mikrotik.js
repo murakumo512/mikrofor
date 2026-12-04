@@ -208,7 +208,11 @@ function stripAnsi(str) {
  */
 function rosStr(val) {
   if (val === undefined || val === null) return '""';
-  const s = String(val).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/[\r\n]/g, ' ');
+  const s = String(val)
+    .replace(/[\x00-\x1f\x7f]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, '\\$');
   return `"${s}"`;
 }
 

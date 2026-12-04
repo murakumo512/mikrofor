@@ -1,5 +1,4 @@
 const express = require('express');
-const jwt = require('jsonwebtoken');
 const QRCode = require('qrcode');
 const crypto = require('crypto');
 const store = require('./store');
@@ -14,22 +13,24 @@ const hotspot = require('./hotspot');
 const fortiExtras = require('./forti_extras');
 const bridge = require('./bridge');
 const sdwan = require('./sdwan');
+const security = require('./security');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'mikrofi-enterprise-secret-2026';
 const ADMIN_USER = process.env.ADMIN_USER || 'ukdw';
 const ADMIN_PASS = process.env.ADMIN_PASS || 'ukdw';
 
+const sensitiveRateLimiter = security.createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: 'Terlalu banyak aksi sensitif. Tunggu sebentar sebelum mencoba lagi.',
+});
+
 function authMiddleware(req, res, next) {
-  if (req.path === '/auth/login' || req.path === '/health') return next();
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : req.query.token;
-  if (!token) return res.status(401).json({ error: 'Unauthorized' });
-  try {
-    req.user = jwt.verify(token, JWT_SECRET);
-    return next();
-  } catch {
-    return res.status(401).json({ error: 'Invalid or expired session' });
-  }
+  if (req.path === '/auth/login' || req.path === '/auth/logout' || req.path === '/health' || req.path === '/brand') return next();
+  const token = security.extractToken(req);
+  const user = security.verifyToken(token);
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  req.user = user;
+  return next();
 }
 
 function getDevOr404(req, res) {
@@ -67,20 +68,44 @@ function createRouter() {
     });
   });
 
-  // Login (Multi-User RBAC + Per-Site Access)
+  // Login (Multi-User RBAC + Per-Site Access + Brute-Force Lockout + HttpOnly Cookie)
   router.post('/auth/login', (req, res) => {
+    const lock = security.checkLoginLockout(req);
+    if (lock.locked) {
+      res.setHeader('Retry-After', String(lock.retrySec));
+      const mins = Math.max(1, Math.ceil(lock.retrySec / 60));
+      return res.status(429).json({ error: `Terlalu banyak percobaan login gagal. Coba lagi dalam ${mins} menit.` });
+    }
+
     const { username, password } = req.body || {};
-    let user = store.authenticateUser(String(username || '').trim().toLowerCase(), password || '');
-    if (!user && username === ADMIN_USER && password === ADMIN_PASS) {
-      user = { username, role: 'superadmin', sites: ['*'], fullName: 'Super Administrator' };
+    const normUser = String(username || '').trim().toLowerCase();
+    const passStr = String(password || '');
+    let user = store.authenticateUser(normUser, passStr);
+    if (!user && normUser === ADMIN_USER.toLowerCase() && passStr === ADMIN_PASS) {
+      user = { username: normUser, role: 'superadmin', sites: ['*'], fullName: 'Super Administrator' };
     }
     if (user) {
+      security.clearLoginFailures(req);
       const payload = { username: user.username, role: user.role, sites: user.sites || ['*'], fullName: user.fullName || user.username };
-      const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
-      store.addAudit({ user: user.username, module: 'auth', action: 'login', detail: `Role: ${user.role} | Sites: ${(user.sites || ['*']).join(',')}` });
-      return res.json({ token, user: payload });
+      const token = security.signToken(payload, '7d');
+      security.setSessionCookie(req, res, token);
+      store.addAudit({ user: user.username, module: 'auth', action: 'login', detail: `IP: ${security.getClientIp(req)} | Role: ${user.role} | Sites: ${(user.sites || ['*']).join(',')}` });
+      return res.json({ ok: true, user: payload });
     }
-    return res.status(401).json({ error: 'Username atau password salah' });
+
+    const fail = security.recordLoginFailure(req);
+    store.addAudit({ user: normUser || 'unknown', module: 'auth', action: 'login_failed', detail: `IP: ${security.getClientIp(req)} | Remaining: ${fail.remaining}` });
+    return res.status(401).json({
+      error: fail.locked
+        ? 'Username atau password salah. Akun/IP dikunci sementara selama 15 menit.'
+        : `Username atau password salah (${fail.remaining} percobaan tersisa)`,
+    });
+  });
+
+  // Logout (clears HttpOnly session cookie)
+  router.post('/auth/logout', (req, res) => {
+    security.clearSessionCookie(req, res);
+    res.json({ ok: true });
   });
 
   router.use(authMiddleware);
@@ -97,7 +122,7 @@ function createRouter() {
     res.json({ user: req.user, settings: store.getSettings() });
   });
 
-  router.put('/settings', (req, res) => {
+  router.put('/settings', security.requireRole('superadmin'), (req, res) => {
     const updated = store.updateSettings(req.body || {});
     res.json(updated);
   });
@@ -137,10 +162,13 @@ function createRouter() {
     res.json(filtered.map(store.sanitizeDevice));
   });
 
-  router.post('/devices', async (req, res) => {
+  router.post('/devices', security.requireRole('superadmin', 'site_admin'), async (req, res) => {
     try {
       const body = req.body || {};
       if (!body.host) return res.status(400).json({ error: 'Host/IP wajib diisi' });
+      if (!store.canAccessSite(req.user, body.site)) {
+        return res.status(403).json({ error: `Akses ditolak: Anda tidak memiliki izin menambah device ke site "${body.site || 'Default Site'}"` });
+      }
       const dev = store.addDevice(body);
       let probe = null;
       try {
@@ -173,18 +201,23 @@ function createRouter() {
     }
   });
 
-  router.put('/devices/:id', (req, res) => {
-    const dev = store.updateDevice(req.params.id, req.body || {});
-    if (!dev) return res.status(404).json({ error: 'Device not found' });
+  router.put('/devices/:id', security.requireRole('superadmin', 'site_admin'), (req, res) => {
+    const existing = getDevOr404(req, res);
+    if (!existing) return;
+    const body = req.body || {};
+    if (body.site && !store.canAccessSite(req.user, body.site)) {
+      return res.status(403).json({ error: `Akses ditolak untuk site "${body.site}"` });
+    }
+    const dev = store.updateDevice(existing.id, body);
     mt.closePool(dev);
     res.json(store.sanitizeDevice(dev));
   });
 
-  router.delete('/devices/:id', (req, res) => {
-    const dev = store.getDevice(req.params.id);
-    if (!dev) return res.status(404).json({ error: 'Device not found' });
+  router.delete('/devices/:id', security.requireRole('superadmin', 'site_admin'), (req, res) => {
+    const dev = getDevOr404(req, res);
+    if (!dev) return;
     mt.closePool(dev);
-    store.removeDevice(req.params.id);
+    store.removeDevice(dev.id);
     store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'devices', action: 'delete_device' });
     res.json({ ok: true });
   });
@@ -1843,11 +1876,12 @@ function createRouter() {
   });
 
   // ==================== TERMINAL, BACKUP EXPORT & REBOOT ====================
-  router.post('/devices/:id/terminal', async (req, res) => {
+  router.post('/devices/:id/terminal', sensitiveRateLimiter, security.requireRole('superadmin', 'site_admin'), async (req, res) => {
     const dev = getDevOr404(req, res);
     if (!dev) return;
     const { command } = req.body || {};
-    if (!command) return res.status(400).json({ error: 'Command kosong' });
+    if (!command || typeof command !== 'string' || !command.trim()) return res.status(400).json({ error: 'Command kosong' });
+    if (command.length > 2000) return res.status(400).json({ error: 'Command terlalu panjang (maks 2000 karakter)' });
     try {
       const out = await mt.exec(dev, command, 25000);
       store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'terminal', action: 'exec', command });
@@ -1857,19 +1891,22 @@ function createRouter() {
     }
   });
 
-  router.get('/devices/:id/export', async (req, res) => {
+  router.get('/devices/:id/export', sensitiveRateLimiter, security.requireRole('superadmin', 'site_admin'), async (req, res) => {
     const dev = getDevOr404(req, res);
     if (!dev) return;
     try {
-      const { stdout } = await mt.exec(dev, '/export terse show-sensitive', 30000);
-      store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'system', action: 'export_rsc' });
+      // Redacted by default; show-sensitive only allowed explicitly for superadmin
+      const includeSensitive = req.user.role === 'superadmin' && req.query.sensitive === '1';
+      const cmd = includeSensitive ? '/export terse show-sensitive' : '/export terse';
+      const { stdout } = await mt.exec(dev, cmd, 30000);
+      store.addAudit({ user: req.user.username, deviceId: dev.id, deviceName: dev.name, module: 'system', action: includeSensitive ? 'export_rsc_sensitive' : 'export_rsc' });
       res.json({ filename: `${(dev.name || dev.host).replace(/\s+/g, '_')}.rsc`, content: stdout });
     } catch (err) {
       routerErr(res, err);
     }
   });
 
-  router.post('/devices/:id/reboot', async (req, res) => {
+  router.post('/devices/:id/reboot', sensitiveRateLimiter, security.requireRole('superadmin', 'site_admin'), async (req, res) => {
     const dev = getDevOr404(req, res);
     if (!dev) return;
     try {
