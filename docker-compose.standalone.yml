@@ -1,0 +1,40 @@
+version: "3.8"
+
+# Cocok untuk 1 PC Proxmox -> 1 VM Ubuntu (Docker + Portainer) TANPA perlu VM NFS terpisah.
+# Pastikan repo sudah di-clone & client sudah di-build di /opt/mikrofor pada VM tersebut.
+services:
+  mikrofor:
+    image: node:20-alpine
+    container_name: mikrofor
+    working_dir: /app
+    restart: unless-stopped
+    command: >
+      sh -c "
+      if [ ! -d node_modules/ssh2 ]; then
+        npm install --omit=dev;
+      fi &&
+      npm start
+      "
+    environment:
+      TZ: "Asia/Jakarta"
+      NODE_ENV: "production"
+      PORT: "8080"
+      DATA_DIR: "/app/data"
+      SYSLOG_DIR: "/app/data/syslog"
+      SYSLOG_PORT: "5140"
+      SYSLOG_PUBLIC_PORT: "514"
+      ADMIN_USER: "admin"
+      ADMIN_PASS: "GantiPasswordKuat123!"
+      JWT_SECRET: "ganti-jwt-secret-acak-minimal-32-karakter"
+      DEFAULT_GW_HOST: "192.168.88.1"
+      DEFAULT_GW_PORT: "22"
+      DEFAULT_GW_USER: "admin"
+      DEFAULT_GW_PASS: "changeme"
+      DEFAULT_ADOPT_USER: "admin"
+      DEFAULT_ADOPT_PASS: "changeme"
+    ports:
+      - "8095:8080"       # Web UI & API
+      - "514:5140/udp"    # Syslog Receiver dari MikroTik
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/mikrofor:/app
